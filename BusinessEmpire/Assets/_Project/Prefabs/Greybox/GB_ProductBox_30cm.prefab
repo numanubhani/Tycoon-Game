@@ -9,6 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 3325516470342290160}
+  - component: {fileID: 7098434673035210818}
   m_Layer: 0
   m_Name: GB_ProductBox_30cm
   m_TagString: Untagged
@@ -32,6 +33,20 @@ Transform:
   - {fileID: 3735468012753854941}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7098434673035210818
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3340506252906880488}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a86e5bb192b41f94592da1c508199eb0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BusinessEmpire.Player.PickupItem
+  prompt: Use
+  heldHeightOffset: -0.15
 --- !u!1 &3870844833899186332
 GameObject:
   m_ObjectHideFlags: 0

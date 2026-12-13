@@ -1,0 +1,54 @@
+using BusinessEmpire.Core;
+using UnityEngine;
+
+namespace BusinessEmpire.Player
+{
+    /// <summary>
+    /// An object the player can pick up and carry (product boxes for now).
+    /// Expects its pivot at the bottom of the object.
+    /// </summary>
+    public class PickupItem : Interactable
+    {
+        [SerializeField] float heldHeightOffset = -0.15f;
+
+        Transform originalParent;
+        Collider[] colliders;
+
+        public bool IsHeld { get; private set; }
+
+        public override string Prompt => "Pick up";
+
+        void Awake()
+        {
+            colliders = GetComponentsInChildren<Collider>(true);
+            originalParent = transform.parent;
+        }
+
+        public override bool CanInteract(PlayerInteractor who) =>
+            base.CanInteract(who) && !IsHeld && who.Carry != null && !who.Carry.IsCarrying;
+
+        public override void Interact(PlayerInteractor who) => who.Carry.TryPickUp(this);
+
+        public void AttachTo(Transform holdPoint)
+        {
+            IsHeld = true;
+            SetCollidersEnabled(false);
+            transform.SetParent(holdPoint, false);
+            transform.localPosition = new Vector3(0f, heldHeightOffset, 0f);
+            transform.localRotation = Quaternion.identity;
+        }
+
+        public void Detach(Vector3 position, Quaternion rotation)
+        {
+            transform.SetParent(originalParent, true);
+            transform.SetPositionAndRotation(position, rotation);
+            SetCollidersEnabled(true);
+            IsHeld = false;
+        }
+
+        void SetCollidersEnabled(bool value)
+        {
+            foreach (var c in colliders) c.enabled = value;
+        }
+    }
+}

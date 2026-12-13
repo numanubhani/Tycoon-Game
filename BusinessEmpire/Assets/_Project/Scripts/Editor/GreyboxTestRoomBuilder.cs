@@ -131,6 +131,9 @@ namespace BusinessEmpire.EditorTools
             SetStaticRecursive(env, staticFlags);
             SetStaticRecursive(props, staticFlags);
 
+            // Wire up the player controller, camera and mobile HUD.
+            PlayerRigBuilder.SetupInActiveScene();
+
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuild(ScenePath);
             AssetDatabase.SaveAssets();
@@ -205,7 +208,11 @@ namespace BusinessEmpire.EditorTools
         static void SetStaticRecursive(GameObject root, StaticEditorFlags flags)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                // Objects that can be picked up must stay dynamic.
+                if (t.GetComponentInParent<BusinessEmpire.Player.PickupItem>() != null) continue;
                 GameObjectUtility.SetStaticEditorFlags(t.gameObject, flags);
+            }
         }
 
         static void AddSceneToBuild(string path)

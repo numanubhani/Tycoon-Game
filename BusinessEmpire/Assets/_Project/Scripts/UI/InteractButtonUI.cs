@@ -1,0 +1,43 @@
+using BusinessEmpire.Player;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BusinessEmpire.UI
+{
+    /// <summary>
+    /// On-screen Interact button. Only visible when there is something to do,
+    /// and its label says what ("Pick up", "Drop"...).
+    /// </summary>
+    public class InteractButtonUI : MonoBehaviour
+    {
+        [SerializeField] Button button;
+        [SerializeField] Text label;
+
+        PlayerInteractor interactor;
+
+        void Start()
+        {
+            interactor = FindAnyObjectByType<PlayerInteractor>();
+            if (button != null) button.onClick.AddListener(OnClicked);
+            if (interactor != null) interactor.Changed += Refresh;
+            Refresh();
+        }
+
+        void OnDestroy()
+        {
+            if (interactor != null) interactor.Changed -= Refresh;
+        }
+
+        void OnClicked()
+        {
+            if (interactor != null) interactor.TryInteract();
+        }
+
+        void Refresh()
+        {
+            bool show = interactor != null && interactor.CanAct;
+            if (button != null) button.gameObject.SetActive(show);
+            if (label != null && show) label.text = interactor.ActionLabel;
+        }
+    }
+}
