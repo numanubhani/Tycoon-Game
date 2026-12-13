@@ -1,0 +1,66 @@
+using System.Collections.Generic;
+using BusinessEmpire.Business;
+using BusinessEmpire.Inventory;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace BusinessEmpire.Customers
+{
+    /// <summary>
+    /// Sends customers into the store at intervals while the store is open.
+    /// Later the rate will depend on time of day, reputation and marketing.
+    /// </summary>
+    public class CustomerSpawner : MonoBehaviour
+    {
+        [SerializeField] CustomerController customerPrefab;
+        [SerializeField] ProductCatalog catalog;
+        [SerializeField] CheckoutCounter checkout;
+        [SerializeField] int maxCustomers = 5;
+        [SerializeField] Vector2 spawnIntervalSeconds = new Vector2(8f, 15f);
+        [SerializeField] float firstSpawnDelay = 2f;
+
+        readonly List<CustomerController> active = new List<CustomerController>();
+        Transform spawnPoint;
+        float timer;
+        int customerNumber;
+
+        public int ActiveCount => active.Count;
+
+        void Start()
+        {
+            spawnPoint = StorePoint.Find(StorePointType.CustomerSpawn)?.transform;
+            if (checkout == null) checkout = FindAnyObjectByType<CheckoutCounter>();
+            timer = firstSpawnDelay;
+        }
+
+        void Update()
+        {
+            if (customerPrefab == null || spawnPoint == null) return;
+            timer -= Time.deltaTime;
+            if (timer > 0f) return;
+            timer = Random.Range(spawnIntervalSeconds.x, spawnIntervalSeconds.y);
+            if (active.Count < maxCustomers) Spawn();
+        }
+
+        /// <summary>Spawns one customer immediately (also used for testing).</summary>
+        public CustomerController Spawn()
+        {
+            Vector3 position = spawnPoint.position;
+            if (NavMesh.SamplePosition(position, out NavMeshHit hit, 2f, NavMesh.AllAreas)) position = hit.position;
+
+            var customer = Instantiate(customerPrefab, position, spawnPoint.rotation, transform);
+            customer.name = $"Customer_{++customerNumber:000}";
+            customer.Exited += OnCustomerExited;
+            active.Add(customer);
+            customer.Begin($"Customer {customerNumber}", catalog, checkout, spawnPoint);
+            return customer;
+        }
+
+        void OnCustomerExited(CustomerController customer)
+        {
+            active.Remove(customer);
+            customer.Exited -= OnCustomerExited;
+            Destroy(customer.gameObject);
+        }
+    }
+}

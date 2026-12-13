@@ -87,6 +87,10 @@ namespace BusinessEmpire.EditorTools
             PlayerPlaceholder(new Vector3(0f, 0f, -3f), 0f);
             PlayerRigBuilder.SetupInActiveScene();
 
+            // NavMesh is saved next to the scene, so the scene needs its path first.
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            CheckoutLoopBuilder.SetupInActiveScene();
+
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuild(ScenePath, first: true);
             AssetDatabase.SaveAssets();
