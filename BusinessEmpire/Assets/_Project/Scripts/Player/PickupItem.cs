@@ -16,6 +16,9 @@ namespace BusinessEmpire.Player
 
         public bool IsHeld { get; private set; }
 
+        /// <summary>Set by an employee who is about to fetch this item, so nobody else takes it.</summary>
+        public Object ReservedBy { get; set; }
+
         public override string Prompt => "Pick up";
 
         void Awake()
@@ -25,7 +28,7 @@ namespace BusinessEmpire.Player
         }
 
         public override bool CanInteract(PlayerInteractor who) =>
-            base.CanInteract(who) && !IsHeld && who.Carry != null && !who.Carry.IsCarrying;
+            base.CanInteract(who) && !IsHeld && ReservedBy == null && who.Carry != null && !who.Carry.IsCarrying;
 
         public override void Interact(PlayerInteractor who) => who.Carry.TryPickUp(this);
 

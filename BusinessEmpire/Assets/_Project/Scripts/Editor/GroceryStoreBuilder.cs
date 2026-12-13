@@ -91,6 +91,7 @@ namespace BusinessEmpire.EditorTools
             EditorSceneManager.SaveScene(scene, ScenePath);
             CheckoutLoopBuilder.SetupInActiveScene();
             InventoryEconomyBuilder.SetupInActiveScene();
+            EmployeesBuilder.SetupInActiveScene();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuild(ScenePath, first: true);
@@ -262,6 +263,7 @@ namespace BusinessEmpire.EditorTools
             StorePointAt(p, StorePointType.CustomerSpawn, new Vector3(-13f, 0f, -1.6f), 90f);
             StorePointAt(p, StorePointType.Entrance, new Vector3(0f, 0f, -0.8f), 0f);
             StorePointAt(p, StorePointType.BasketStand, new Vector3(-0.6f, 0f, 1.2f), 0f);
+            StorePointAt(p, StorePointType.AssistantPost, new Vector3(-1.0f, 0f, 4.4f), 180f);
             StorePointAt(p, StorePointType.StorageDropOff, new Vector3(2.5f, 0f, 16.2f), 180f);
             StorePointAt(p, StorePointType.DeliveryPoint, new Vector3(2.5f, 0f, Depth + 1.5f), 180f);
             StorePointAt(p, StorePointType.OfficeDesk, new Vector3(-4.8f, 0f, 17.5f), 0f);

@@ -328,7 +328,7 @@ namespace BusinessEmpire.EditorTools
             return t;
         }
 
-        static Button MakeButton(Transform parent, string name, string label, Font font, Sprite sprite, int size)
+        internal static Button MakeButton(Transform parent, string name, string label, Font font, Sprite sprite, int size)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(parent, false);

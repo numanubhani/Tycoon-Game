@@ -43,8 +43,24 @@ namespace BusinessEmpire.Business
         /// <summary>The customer standing at the till (may still be walking there).</summary>
         public ICheckoutCustomer CurrentCustomer => line.Count > 0 ? line[0] : null;
 
+        MonoBehaviour staffCashier;
+
+        /// <summary>An employee cashier standing at the till (or null).</summary>
+        public bool HasStaffCashier => staffCashier != null;
+
+        /// <summary>Employees call this when they arrive at / leave the cashier point.</summary>
+        public void SetStaffCashier(MonoBehaviour worker, bool present)
+        {
+            if (present) staffCashier = worker;
+            else if (staffCashier == worker) staffCashier = null;
+            Changed?.Invoke();
+        }
+
+        /// <summary>True while someone (the player or an employee) is operating the till.</summary>
+        public bool IsCashierPresent => IsPlayerAtTill || HasStaffCashier;
+
         /// <summary>True while the player stands at the cashier point.</summary>
-        public bool IsCashierPresent
+        public bool IsPlayerAtTill
         {
             get
             {

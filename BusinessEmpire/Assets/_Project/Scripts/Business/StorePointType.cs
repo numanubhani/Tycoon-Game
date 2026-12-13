@@ -9,6 +9,7 @@ namespace BusinessEmpire.Business
         DeliveryPoint,
         OfficeDesk,
         FutureCheckout,
-        BasketStand
+        BasketStand,
+        AssistantPost
     }
 }

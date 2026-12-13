@@ -5,6 +5,7 @@ namespace BusinessEmpire.UI
     {
         Report,
         StockAndPrices,
-        Orders
+        Orders,
+        Staff
     }
 }

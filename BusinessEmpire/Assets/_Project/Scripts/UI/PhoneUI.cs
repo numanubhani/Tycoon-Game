@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using BusinessEmpire.Business;
 using BusinessEmpire.Economy;
+using BusinessEmpire.Employees;
 using BusinessEmpire.Inventory;
 using BusinessEmpire.Suppliers;
 using UnityEngine;
@@ -13,6 +15,7 @@ namespace BusinessEmpire.UI
     /// - Report: today's profit and loss, payment split, missed sales, past days
     /// - Stock & Prices: shelf/storage stock per product, change sell prices
     /// - Orders: order cases from the supplier, see deliveries on the way
+    /// - Staff: hire and fire employees, see what they are doing, staff notes
     /// Rows are built in code; their texts refresh twice a second while open.
     /// </summary>
     public class PhoneUI : MonoBehaviour
@@ -22,7 +25,7 @@ namespace BusinessEmpire.UI
         [SerializeField] Text titleText;
         [SerializeField] RectTransform content;
         [SerializeField] ScrollRect scroll;
-        [SerializeField] Button reportTab, stockTab, ordersTab;
+        [SerializeField] Button reportTab, stockTab, ordersTab, staffTab;
         [SerializeField] Button closeButton;
         [SerializeField] Button phoneButton;
 
@@ -36,6 +39,8 @@ namespace BusinessEmpire.UI
         BusinessDay businessDay;
         StoreInventory inventory;
         SupplierOrderService supplier;
+        StaffRoster roster;
+        CleanlinessManager cleanliness;
         PhoneApp app = PhoneApp.Report;
         string feedback = string.Empty;
         string builtSignature;
@@ -50,10 +55,13 @@ namespace BusinessEmpire.UI
             businessDay = FindAnyObjectByType<BusinessDay>();
             inventory = FindAnyObjectByType<StoreInventory>();
             supplier = FindAnyObjectByType<SupplierOrderService>();
+            roster = FindAnyObjectByType<StaffRoster>();
+            cleanliness = FindAnyObjectByType<CleanlinessManager>();
 
             reportTab.onClick.AddListener(() => Show(PhoneApp.Report));
             stockTab.onClick.AddListener(() => Show(PhoneApp.StockAndPrices));
             ordersTab.onClick.AddListener(() => Show(PhoneApp.Orders));
+            if (staffTab != null) staffTab.onClick.AddListener(() => Show(PhoneApp.Staff));
             closeButton.onClick.AddListener(Close);
             if (phoneButton != null) phoneButton.onClick.AddListener(() => { if (IsOpen) Close(); else Open(false); });
             window.SetActive(false);
@@ -92,7 +100,8 @@ namespace BusinessEmpire.UI
         }
 
         /// <summary>Changes when the list's structure (not just numbers) changes.</summary>
-        string Signature() => $"{app}|{account?.PastDays.Count}|{supplier?.Pending.Count}|{feedback}";
+        string Signature() =>
+            $"{app}|{account?.PastDays.Count}|{supplier?.Pending.Count}|{feedback}|{roster?.Staff.Count}|{roster?.Candidates.Count}|{(roster != null && roster.Notes.Count > 0 ? roster.Notes[0] : "")}";
 
         void Rebuild()
         {
@@ -104,7 +113,8 @@ namespace BusinessEmpire.UI
             {
                 PhoneApp.Report => "Business Report",
                 PhoneApp.StockAndPrices => "Stock & Prices",
-                _ => "Order Stock"
+                PhoneApp.Orders => "Order Stock",
+                _ => "Staff"
             };
             HighlightTabs();
 
@@ -113,6 +123,7 @@ namespace BusinessEmpire.UI
                 case PhoneApp.Report: BuildReport(); break;
                 case PhoneApp.StockAndPrices: BuildStock(); break;
                 case PhoneApp.Orders: BuildOrders(); break;
+                case PhoneApp.Staff: BuildStaff(); break;
             }
             foreach (var (text, value) in liveTexts) text.text = value();
         }
@@ -123,6 +134,7 @@ namespace BusinessEmpire.UI
             reportTab.image.color = app == PhoneApp.Report ? on : off;
             stockTab.image.color = app == PhoneApp.StockAndPrices ? on : off;
             ordersTab.image.color = app == PhoneApp.Orders ? on : off;
+            if (staffTab != null) staffTab.image.color = app == PhoneApp.Staff ? on : off;
         }
 
         // ---------------- Report ----------------
@@ -143,12 +155,18 @@ namespace BusinessEmpire.UI
             ReportLine("Gross profit", () => Money.Format(account.Today.GrossProfitCents), bold: true);
             ReportLine("Rent", () => "- " + Money.Format(account.Today.RentCents) + RentHint());
             ReportLine("Electricity", () => "- " + Money.Format(account.Today.ElectricityCents) + ElectricityHint());
+            ReportLine("Salaries", () => "- " + Money.Format(account.Today.SalariesCents) + SalaryHint());
             ReportLine("Net profit", () => Money.Format(account.Today.NetProfitCents), bold: true,
                 color: () => account.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
             ReportLine("Stock purchased (cash spent)", () => Money.Format(account.Today.StockPurchasesCents));
             ReportLine("Missed sales (sold out)", () => account.Today.MissedSales.ToString(),
                 color: () => account.Today.MissedSales > 0 ? new Color(1f, 0.75f, 0.4f) : Color.white);
             ReportLine("Store balance", () => Money.Format(account.BalanceCents), bold: true);
+            if (cleanliness != null)
+                ReportLine("Store cleanliness", () => $"{cleanliness.Cleanliness * 100f:0}%  ({cleanliness.Spots.Count} spills)",
+                    color: () => cleanliness.Cleanliness >= 0.7f ? Color.white : new Color(1f, 0.75f, 0.4f));
+            if (roster != null)
+                ReportLine("Staff", () => $"{roster.Staff.Count} employees  ·  {Money.Format(roster.TotalDailySalariesCents)}/day");
 
             if (businessDay != null)
                 ButtonRow("End day now (charge rent & file report)", 520f, () => businessDay.EndDay());
@@ -167,6 +185,9 @@ namespace BusinessEmpire.UI
         }
 
         string RentHint() => businessDay != null && account.Today.RentCents == 0 ? $"  (charged at day end: {Money.Format(businessDay.RentPerDayCents)})" : string.Empty;
+        string SalaryHint() => roster != null && account.Today.SalariesCents == 0 && roster.TotalDailySalariesCents > 0
+            ? $"  (day end: {Money.Format(roster.TotalDailySalariesCents)})" : string.Empty;
+
         string ElectricityHint() => businessDay != null && account.Today.ElectricityCents == 0 ? $"  (day end: {Money.Format(businessDay.ElectricityPerDayCents)})" : string.Empty;
 
         // ---------------- Stock & prices ----------------
@@ -229,6 +250,70 @@ namespace BusinessEmpire.UI
                 });
             }
         }
+
+        // ---------------- Staff ----------------
+
+        void BuildStaff()
+        {
+            if (roster == null) { Heading("No staff system found."); return; }
+
+            Heading(() => $"Your staff: {roster.Staff.Count}   ·   salaries {Money.Format(roster.TotalDailySalariesCents)} per day (paid at day end)");
+            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+
+            if (roster.Staff.Count == 0) Heading("Nobody hired yet - pick candidates below.");
+            foreach (var employee in roster.Staff)
+            {
+                var e = employee;
+                var role = roster.RoleDef(e.Role);
+                var row = Row(64f);
+                AddText(row, $"{e.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
+                AddLiveText(row, () => WorkerStatus(e), 24, () => new Color(0.85f, 0.88f, 0.92f), 0f, flexible: true);
+                AddText(row, $"{Money.Format(e.DailySalaryCents)}/day", 26, Color.white, width: 170f);
+                AddButton(row, "Fire", 110f, () => { roster.Fire(e); feedback = $"{e.Name} was let go."; Rebuild(); });
+            }
+
+            Spacer();
+            Heading("Candidates   (skills 1-5: Speed / Service / Reliability)");
+            foreach (var candidate in roster.Candidates)
+            {
+                var c = candidate;
+                var role = roster.RoleDef(c.Role);
+                var row = Row(64f);
+                AddText(row, $"{c.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
+                AddText(row, $"{Stars(c.Efficiency)} / {Stars(c.CustomerService)} / {Stars(c.Reliability)}   {c.ExperienceYears} yrs", 24,
+                    new Color(0.85f, 0.88f, 0.92f), flexible: true);
+                AddText(row, $"{Money.Format(c.DailySalaryCents)}/day", 26, Color.white, width: 170f);
+                bool full = roster.CountOf(c.Role) >= role.MaxPerStore;
+                AddButton(row, full ? "Full" : "Hire", 110f, () =>
+                {
+                    feedback = roster.Hire(c)
+                        ? $"Hired {c.Name} as {role.DisplayName}. They are on their way in."
+                        : $"You already have the maximum {role.DisplayName}s ({role.MaxPerStore}).";
+                    Rebuild();
+                });
+            }
+            ButtonRow("New candidates", 300f, () => { roster.RefreshCandidates(); feedback = "New candidates are in."; Rebuild(); });
+
+            if (roster.Notes.Count > 0)
+            {
+                Spacer();
+                Heading("Staff notes");
+                foreach (var note in roster.Notes)
+                {
+                    var row = Row(46f);
+                    AddText(row, note, 24, new Color(0.85f, 0.88f, 0.92f), flexible: true);
+                }
+            }
+        }
+
+        string WorkerStatus(EmployeeRecord e)
+        {
+            foreach (var w in FindObjectsByType<EmployeeWorker>())
+                if (w.Record == e) return w.Status;
+            return "-";
+        }
+
+        static string Stars(int n) => new string('*', n) + new string('.', 5 - n);
 
         // ---------------- row helpers ----------------
 

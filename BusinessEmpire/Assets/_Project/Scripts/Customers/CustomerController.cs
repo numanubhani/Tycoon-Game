@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using BusinessEmpire.Business;
+using BusinessEmpire.Core;
+using BusinessEmpire.Employees;
 using BusinessEmpire.Economy;
 using BusinessEmpire.Inventory;
 using UnityEngine;
@@ -19,6 +21,12 @@ namespace BusinessEmpire.Customers
         [SerializeField] GameObject basketVisual;
         [SerializeField] Vector2 browseSeconds = new Vector2(2f, 4f);
         [SerializeField] Vector2Int sectionsToVisit = new Vector2Int(1, 3);
+        [Tooltip("Chance that a customer doesn't know where to find their first item.")]
+        [Range(0f, 1f)] [SerializeField] float needsHelpChance = 0.4f;
+        [Tooltip("Extra seconds a lost customer spends searching when no assistant is available.")]
+        [SerializeField] float searchingSeconds = 4f;
+        [Tooltip("Chance to leave a spill after browsing a section.")]
+        [Range(0f, 1f)] [SerializeField] float messChance = 0.12f;
         [Tooltip("Chance to pay by Cash, Card and Mobile NFC (normalised).")]
         [SerializeField] Vector3 paymentWeights = new Vector3(0.4f, 0.35f, 0.25f);
 
@@ -29,6 +37,13 @@ namespace BusinessEmpire.Customers
         ProductCatalog catalog;
         StoreInventory inventory;
         BusinessAccount account;
+        StaffRoster roster;
+        CleanlinessManager cleanliness;
+        SpeechBubble speech;
+        CustomerAssistantWorker assistant;
+        bool needsHelp;
+        bool askedForHelp;
+        float extraSearch;
         CheckoutCounter checkout;
         Transform exitPoint;
         Transform currentTarget;
@@ -48,6 +63,8 @@ namespace BusinessEmpire.Customers
         {
             agent = GetComponent<NavMeshAgent>();
             if (basketVisual != null) basketVisual.SetActive(false);
+            speech = GetComponent<SpeechBubble>();
+            if (speech == null) speech = gameObject.AddComponent<SpeechBubble>();
         }
 
         /// <summary>Called by the spawner right after creation.</summary>
@@ -59,6 +76,9 @@ namespace BusinessEmpire.Customers
             exitPoint = exit;
             inventory = counter != null ? counter.GetComponentInParent<StoreInventory>() : null;
             account = counter != null ? counter.GetComponentInParent<BusinessAccount>() : null;
+            roster = counter != null ? counter.GetComponentInParent<StaffRoster>() : null;
+            cleanliness = counter != null ? counter.GetComponentInParent<CleanlinessManager>() : null;
+            needsHelp = UnityEngine.Random.value < needsHelpChance;
             PaymentMethod = PickPaymentMethod();
             agent.avoidancePriority = UnityEngine.Random.Range(30, 70);
             PlanShopping();
@@ -83,11 +103,36 @@ namespace BusinessEmpire.Customers
                     }
                     break;
 
+                case CustomerState.AskingForHelp:
+                    if (assistant == null || !assistant.isActiveAndEnabled) { GoToSection(); break; }
+                    if (Vector3.Distance(transform.position, assistant.transform.position) < 1.6f || Arrived())
+                    {
+                        agent.ResetPath();
+                        string product = FirstWantedProductName();
+                        speech.Say($"Where can I find {product}?", 2f);
+                        assistant.Answer(product, currentSection, transform.position);
+                        waitTimer = 2.5f;
+                        State = CustomerState.WaitingForAnswer;
+                    }
+                    break;
+
+                case CustomerState.WaitingForAnswer:
+                    if (assistant != null) Face(assistant.transform.position - transform.position);
+                    waitTimer -= Time.deltaTime;
+                    if (waitTimer <= 0f)
+                    {
+                        speech.Say("Thanks!", 1.2f);
+                        GoToSection();
+                    }
+                    break;
+
                 case CustomerState.WalkingToSection:
                     if (Arrived())
                     {
                         FaceTarget();
-                        waitTimer = UnityEngine.Random.Range(browseSeconds.x, browseSeconds.y);
+                        waitTimer = UnityEngine.Random.Range(browseSeconds.x, browseSeconds.y) + extraSearch;
+                        if (extraSearch > 0f) speech.Say($"Hmm, where is the {FirstWantedProductName()}...?", 3f);
+                        extraSearch = 0f;
                         State = CustomerState.Browsing;
                     }
                     break;
@@ -97,6 +142,7 @@ namespace BusinessEmpire.Customers
                     if (waitTimer <= 0f)
                     {
                         PickProducts(currentSection);
+                        if (cleanliness != null) cleanliness.TrySpawnDirt(transform.position, messChance);
                         NextSectionOrCheckout();
                     }
                     break;
@@ -191,7 +237,18 @@ namespace BusinessEmpire.Customers
             if (sectionsLeft.Count > 0)
             {
                 currentSection = sectionsLeft.Dequeue();
-                GoTo(CustomerState.WalkingToSection, currentSection.CustomerStandPoint);
+                if (needsHelp && !askedForHelp)
+                {
+                    askedForHelp = true;
+                    assistant = roster != null ? roster.FindWorker<CustomerAssistantWorker>() : null;
+                    if (assistant != null && assistant.IsAvailable)
+                    {
+                        GoTo(CustomerState.AskingForHelp, assistant.transform);
+                        return;
+                    }
+                    extraSearch = searchingSeconds; // nobody to ask: wander and search
+                }
+                GoToSection();
                 return;
             }
             currentSection = null;
@@ -204,6 +261,23 @@ namespace BusinessEmpire.Customers
             }
             State = CustomerState.JoiningQueue;
             waitTimer = 0f;
+        }
+
+        void GoToSection() => GoTo(CustomerState.WalkingToSection, currentSection.CustomerStandPoint);
+
+        /// <summary>A product from the current section, used for the "where can I find...?" question.</summary>
+        string FirstWantedProductName()
+        {
+            if (currentSection == null || catalog == null) return "something";
+            var options = catalog.InCategory(currentSection.Category);
+            return options.Count > 0 ? options[0].DisplayName : currentSection.DisplayName;
+        }
+
+        void Face(Vector3 direction)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.001f) return;
+            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(direction), 360f * Time.deltaTime);
         }
 
         PaymentMethod PickPaymentMethod()

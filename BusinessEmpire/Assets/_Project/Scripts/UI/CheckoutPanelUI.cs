@@ -54,13 +54,14 @@ namespace BusinessEmpire.UI
                 return;
             }
 
-            bool atTill = counter.IsCashierPresent;
+            bool atTill = counter.IsPlayerAtTill;
+            bool staffed = counter.IsCashierPresent;
             var session = counter.Session;
 
             // Banner: customers are waiting but nobody is at the till
             bool someoneWaiting = counter.WaitingCount > 0;
-            waitingBanner.SetActive(someoneWaiting && !atTill);
-            if (someoneWaiting && !atTill)
+            waitingBanner.SetActive(someoneWaiting && !staffed);
+            if (someoneWaiting && !staffed)
                 waitingBannerText.text = counter.WaitingCount == 1 ? "A customer is waiting at the checkout" : $"{counter.WaitingCount} customers waiting at the checkout";
 
             panel.SetActive(atTill);

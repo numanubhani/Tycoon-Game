@@ -5,6 +5,8 @@ namespace BusinessEmpire.Customers
     {
         WalkingIn,
         GettingBasket,
+        AskingForHelp,
+        WaitingForAnswer,
         WalkingToSection,
         Browsing,
         JoiningQueue,

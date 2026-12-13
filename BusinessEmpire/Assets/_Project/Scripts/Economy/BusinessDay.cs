@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace BusinessEmpire.Economy
@@ -17,6 +18,9 @@ namespace BusinessEmpire.Economy
         BusinessAccount account;
         float elapsed;
 
+        /// <summary>Raised at the end of the day before the report is filed (salaries are paid here).</summary>
+        public event Action DayEnding;
+
         public float SecondsLeft => Mathf.Max(0f, dayLengthSeconds - elapsed);
         public long RentPerDayCents => rentPerDayCents;
         public long ElectricityPerDayCents => electricityPerDayCents;
@@ -33,6 +37,7 @@ namespace BusinessEmpire.Economy
         public void EndDay()
         {
             elapsed = 0f;
+            DayEnding?.Invoke();
             // Running costs are always paid, even into overdraft (the landlord doesn't wait).
             account.TryPay(rentPerDayCents, ExpenseCategory.Rent, $"Rent day {account.Day}", allowOverdraft: true);
             account.TryPay(electricityPerDayCents, ExpenseCategory.Electricity, $"Electricity day {account.Day}", allowOverdraft: true);

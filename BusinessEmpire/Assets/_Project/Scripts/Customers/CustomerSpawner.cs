@@ -39,6 +39,9 @@ namespace BusinessEmpire.Customers
             timer -= Time.deltaTime;
             if (timer > 0f) return;
             timer = Random.Range(spawnIntervalSeconds.x, spawnIntervalSeconds.y);
+            // A messy store attracts fewer shoppers.
+            var cleanliness = checkout != null ? checkout.GetComponentInParent<CleanlinessManager>() : null;
+            if (cleanliness != null) timer *= cleanliness.SpawnIntervalMultiplier;
             if (active.Count < maxCustomers) Spawn();
         }
 
