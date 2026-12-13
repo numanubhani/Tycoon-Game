@@ -66,6 +66,7 @@ namespace BusinessEmpire.EditorTools
             var cam = Camera.main != null ? Camera.main.gameObject : GameObject.Find("Main Camera");
             if (cam != null)
             {
+                cam.GetComponent<Camera>().nearClipPlane = 0.1f; // fewer clipped shelves when the camera is pushed in
                 var tpc = GetOrAdd<ThirdPersonCamera>(cam);
                 SetRef(tpc, "target", player.transform);
                 SetRef(tpc, "input", reader);

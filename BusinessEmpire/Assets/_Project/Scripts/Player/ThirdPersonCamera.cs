@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace BusinessEmpire.Player
 {
@@ -27,10 +28,16 @@ namespace BusinessEmpire.Player
         [SerializeField] float collisionRadius = 0.25f;
         [SerializeField] LayerMask collisionMask = ~0;
 
+        [Header("Close-up")]
+        [Tooltip("When the camera is pushed closer than this (e.g. back against a shelf), the character is hidden " +
+                 "so the camera never shows the inside of the body. Its shadow stays visible.")]
+        [SerializeField] float hideTargetDistance = 1.0f;
+
         float yaw;
         float pitch;
         float currentDistance;
         Vector3 pivot;
+        bool targetHidden;
 
         void Start()
         {
@@ -77,6 +84,17 @@ namespace BusinessEmpire.Player
                 : Mathf.MoveTowards(currentDistance, allowed, distanceRecoverSpeed * Time.deltaTime);
 
             transform.SetPositionAndRotation(pivot + back * currentDistance, rotation);
+
+            SetTargetHidden(currentDistance < hideTargetDistance);
+        }
+
+        void SetTargetHidden(bool hidden)
+        {
+            if (hidden == targetHidden) return;
+            targetHidden = hidden;
+            // Includes anything the player carries (it is parented to the player).
+            foreach (var r in target.GetComponentsInChildren<Renderer>())
+                r.shadowCastingMode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
         }
     }
 }
