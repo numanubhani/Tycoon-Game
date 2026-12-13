@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Potato Chips
   category: 4
   priceCents: 159
+  costCents: 95
+  unitsPerCase: 12
+  shelfCapacity: 12

@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Orange Juice 1L
   category: 3
   priceCents: 249
+  costCents: 149
+  unitsPerCase: 12
+  shelfCapacity: 12

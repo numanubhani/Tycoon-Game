@@ -26,7 +26,7 @@ namespace BusinessEmpire.Player
         public bool CanAct => Target != null || (Carry != null && Carry.IsCarrying);
 
         /// <summary>Label for the interact button.</summary>
-        public string ActionLabel => Target != null ? Target.Prompt : (Carry != null && Carry.IsCarrying ? "Drop" : string.Empty);
+        public string ActionLabel => Target != null ? Target.PromptFor(this) : (Carry != null && Carry.IsCarrying ? "Drop" : string.Empty);
 
         /// <summary>Raised when the target or carry state changes (UI listens to this).</summary>
         public event Action Changed;

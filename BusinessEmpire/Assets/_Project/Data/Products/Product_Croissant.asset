@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Croissant
   category: 1
   priceCents: 99
+  costCents: 59
+  unitsPerCase: 12
+  shelfCapacity: 12

@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Salted Peanuts
   category: 4
   priceCents: 119
+  costCents: 71
+  unitsPerCase: 12
+  shelfCapacity: 12

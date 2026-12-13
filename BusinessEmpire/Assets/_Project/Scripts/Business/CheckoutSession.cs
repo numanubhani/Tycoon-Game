@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using BusinessEmpire.Economy;
 using BusinessEmpire.Inventory;
@@ -11,6 +12,8 @@ namespace BusinessEmpire.Business
     public class CheckoutSession
     {
         readonly List<ProductDefinition> items;
+        readonly List<long> scannedPrices = new List<long>();
+        readonly Func<ProductDefinition, long> priceOf;
 
         public ICheckoutCustomer Customer { get; }
         public CheckoutStage Stage { get; internal set; } = CheckoutStage.Scanning;
@@ -18,6 +21,10 @@ namespace BusinessEmpire.Business
         public int ItemCount => items.Count;
         public IReadOnlyList<ProductDefinition> Items => items;
         public long ScannedTotalCents { get; private set; }
+        /// <summary>What the scanned items cost the store (for profit).</summary>
+        public long ScannedCostCents { get; private set; }
+        /// <summary>Price charged for each scanned item, in scan order.</summary>
+        public IReadOnlyList<long> ScannedPrices => scannedPrices;
         public PaymentMethod Method => Customer.PaymentMethod;
 
         /// <summary>Cash handed over by the customer (only for cash payments).</summary>
@@ -26,9 +33,11 @@ namespace BusinessEmpire.Business
 
         public bool AllScanned => ScannedCount >= items.Count;
 
-        public CheckoutSession(ICheckoutCustomer customer)
+        /// <param name="priceOf">The store's current sell price for a product.</param>
+        public CheckoutSession(ICheckoutCustomer customer, Func<ProductDefinition, long> priceOf)
         {
             Customer = customer;
+            this.priceOf = priceOf ?? (p => p.PriceCents);
             items = new List<ProductDefinition>(customer.Basket);
             if (items.Count == 0) Stage = CheckoutStage.AwaitingPayment;
         }
@@ -38,7 +47,10 @@ namespace BusinessEmpire.Business
         {
             if (Stage != CheckoutStage.Scanning || AllScanned) return null;
             var product = items[ScannedCount++];
-            ScannedTotalCents += product.PriceCents;
+            long price = priceOf(product);
+            scannedPrices.Add(price);
+            ScannedTotalCents += price;
+            ScannedCostCents += product.CostCents;
             if (AllScanned) BeginPayment();
             return product;
         }

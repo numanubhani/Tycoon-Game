@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Bar Soap
   category: 7
   priceCents: 89
+  costCents: 53
+  unitsPerCase: 12
+  shelfCapacity: 12

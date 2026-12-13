@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Shampoo
   category: 7
   priceCents: 399
+  costCents: 239
+  unitsPerCase: 12
+  shelfCapacity: 12

@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Toothpaste
   category: 7
   priceCents: 229
+  costCents: 137
+  unitsPerCase: 12
+  shelfCapacity: 12

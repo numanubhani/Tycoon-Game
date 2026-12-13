@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Gummy Bears
   category: 5
   priceCents: 139
+  costCents: 83
+  unitsPerCase: 12
+  shelfCapacity: 12

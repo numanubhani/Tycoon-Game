@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Chocolate Bar
   category: 5
   priceCents: 109
+  costCents: 65
+  unitsPerCase: 12
+  shelfCapacity: 12

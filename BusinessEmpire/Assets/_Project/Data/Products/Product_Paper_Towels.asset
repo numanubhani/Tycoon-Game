@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Paper Towels
   category: 8
   priceCents: 279
+  costCents: 167
+  unitsPerCase: 6
+  shelfCapacity: 8

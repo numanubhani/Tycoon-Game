@@ -31,6 +31,15 @@ namespace BusinessEmpire.Player
             return true;
         }
 
+        /// <summary>Stops carrying the item and destroys it (e.g. an emptied stock box).</summary>
+        public void ConsumeCarried()
+        {
+            if (!IsCarrying) return;
+            var item = Carried;
+            Carried = null;
+            Destroy(item.gameObject);
+        }
+
         public void Drop()
         {
             if (!IsCarrying) return;

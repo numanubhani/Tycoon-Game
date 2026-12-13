@@ -179,7 +179,7 @@ namespace BusinessEmpire.EditorTools
             var agent = root.AddComponent<NavMeshAgent>();
             agent.radius = 0.3f;
             agent.height = 1.8f;
-            agent.speed = 1.6f;          // relaxed shopping walk
+            agent.speed = 1.2f;          // relaxed shopping stroll
             agent.angularSpeed = 540f;
             agent.acceleration = 8f;
             agent.stoppingDistance = 0.1f;

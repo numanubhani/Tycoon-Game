@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Laundry Detergent
   category: 8
   priceCents: 599
+  costCents: 359
+  unitsPerCase: 6
+  shelfCapacity: 6

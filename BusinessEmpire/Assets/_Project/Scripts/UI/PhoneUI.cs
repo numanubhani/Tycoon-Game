@@ -1,0 +1,332 @@
+using System;
+using System.Collections.Generic;
+using BusinessEmpire.Economy;
+using BusinessEmpire.Inventory;
+using BusinessEmpire.Suppliers;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BusinessEmpire.UI
+{
+    /// <summary>
+    /// The player's phone (HUD button) and the office computer show the same business apps:
+    /// - Report: today's profit and loss, payment split, missed sales, past days
+    /// - Stock & Prices: shelf/storage stock per product, change sell prices
+    /// - Orders: order cases from the supplier, see deliveries on the way
+    /// Rows are built in code; their texts refresh twice a second while open.
+    /// </summary>
+    public class PhoneUI : MonoBehaviour
+    {
+        [SerializeField] GameObject window;
+        [SerializeField] RectTransform windowRect;
+        [SerializeField] Text titleText;
+        [SerializeField] RectTransform content;
+        [SerializeField] ScrollRect scroll;
+        [SerializeField] Button reportTab, stockTab, ordersTab;
+        [SerializeField] Button closeButton;
+        [SerializeField] Button phoneButton;
+
+        [Header("Sizes (reference 1920x1080)")]
+        [SerializeField] Vector2 phoneSize = new Vector2(1100f, 860f);
+        [SerializeField] Vector2 computerSize = new Vector2(1500f, 940f);
+
+        readonly List<(Text text, Func<string> value)> liveTexts = new List<(Text, Func<string>)>();
+        Font font;
+        BusinessAccount account;
+        BusinessDay businessDay;
+        StoreInventory inventory;
+        SupplierOrderService supplier;
+        PhoneApp app = PhoneApp.Report;
+        string feedback = string.Empty;
+        string builtSignature;
+        float refreshTimer;
+
+        public bool IsOpen => window != null && window.activeSelf;
+
+        void Start()
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            account = FindAnyObjectByType<BusinessAccount>();
+            businessDay = FindAnyObjectByType<BusinessDay>();
+            inventory = FindAnyObjectByType<StoreInventory>();
+            supplier = FindAnyObjectByType<SupplierOrderService>();
+
+            reportTab.onClick.AddListener(() => Show(PhoneApp.Report));
+            stockTab.onClick.AddListener(() => Show(PhoneApp.StockAndPrices));
+            ordersTab.onClick.AddListener(() => Show(PhoneApp.Orders));
+            closeButton.onClick.AddListener(Close);
+            if (phoneButton != null) phoneButton.onClick.AddListener(() => { if (IsOpen) Close(); else Open(false); });
+            window.SetActive(false);
+        }
+
+        // ---------------- open / close ----------------
+
+        /// <summary>Opens the apps. computer = true for the office computer (bigger screen).</summary>
+        public void Open(bool computer)
+        {
+            windowRect.sizeDelta = computer ? computerSize : phoneSize;
+            window.SetActive(true);
+            builtSignature = null;
+            feedback = string.Empty;
+            Show(app);
+        }
+
+        public void Close() => window.SetActive(false);
+
+        void Show(PhoneApp newApp)
+        {
+            app = newApp;
+            builtSignature = null;
+            Rebuild();
+            scroll.verticalNormalizedPosition = 1f;
+        }
+
+        void Update()
+        {
+            if (!IsOpen) return;
+            refreshTimer -= Time.unscaledDeltaTime;
+            if (refreshTimer > 0f) return;
+            refreshTimer = 0.5f;
+            if (Signature() != builtSignature) Rebuild();
+            else foreach (var (text, value) in liveTexts) text.text = value();
+        }
+
+        /// <summary>Changes when the list's structure (not just numbers) changes.</summary>
+        string Signature() => $"{app}|{account?.PastDays.Count}|{supplier?.Pending.Count}|{feedback}";
+
+        void Rebuild()
+        {
+            builtSignature = Signature();
+            liveTexts.Clear();
+            for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
+
+            titleText.text = app switch
+            {
+                PhoneApp.Report => "Business Report",
+                PhoneApp.StockAndPrices => "Stock & Prices",
+                _ => "Order Stock"
+            };
+            HighlightTabs();
+
+            switch (app)
+            {
+                case PhoneApp.Report: BuildReport(); break;
+                case PhoneApp.StockAndPrices: BuildStock(); break;
+                case PhoneApp.Orders: BuildOrders(); break;
+            }
+            foreach (var (text, value) in liveTexts) text.text = value();
+        }
+
+        void HighlightTabs()
+        {
+            Color on = new Color(0.36f, 0.56f, 0.86f), off = new Color(0.22f, 0.25f, 0.3f);
+            reportTab.image.color = app == PhoneApp.Report ? on : off;
+            stockTab.image.color = app == PhoneApp.StockAndPrices ? on : off;
+            ordersTab.image.color = app == PhoneApp.Orders ? on : off;
+        }
+
+        // ---------------- Report ----------------
+
+        void BuildReport()
+        {
+            if (account == null) { Heading("No business account found."); return; }
+
+            Heading(() => businessDay != null
+                ? $"Today - Day {account.Day}   (day ends in {FormatTime(businessDay.SecondsLeft)})"
+                : $"Today - Day {account.Day}");
+
+            ReportLine("Sales", () => account.Today.SalesCount.ToString());
+            ReportLine("Revenue", () => Money.Format(account.Today.RevenueCents));
+            ReportLine("   Cash / Card / Mobile NFC", () =>
+                $"{Money.Format(account.Today.CashCents)} / {Money.Format(account.Today.CardCents)} / {Money.Format(account.Today.NfcCents)}");
+            ReportLine("Cost of goods sold", () => "- " + Money.Format(account.Today.CostOfGoodsCents));
+            ReportLine("Gross profit", () => Money.Format(account.Today.GrossProfitCents), bold: true);
+            ReportLine("Rent", () => "- " + Money.Format(account.Today.RentCents) + RentHint());
+            ReportLine("Electricity", () => "- " + Money.Format(account.Today.ElectricityCents) + ElectricityHint());
+            ReportLine("Net profit", () => Money.Format(account.Today.NetProfitCents), bold: true,
+                color: () => account.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
+            ReportLine("Stock purchased (cash spent)", () => Money.Format(account.Today.StockPurchasesCents));
+            ReportLine("Missed sales (sold out)", () => account.Today.MissedSales.ToString(),
+                color: () => account.Today.MissedSales > 0 ? new Color(1f, 0.75f, 0.4f) : Color.white);
+            ReportLine("Store balance", () => Money.Format(account.BalanceCents), bold: true);
+
+            if (businessDay != null)
+                ButtonRow("End day now (charge rent & file report)", 520f, () => businessDay.EndDay());
+
+            if (account.PastDays.Count > 0)
+            {
+                Spacer();
+                Heading("Previous days");
+                for (int i = account.PastDays.Count - 1; i >= 0; i--)
+                {
+                    var d = account.PastDays[i];
+                    ReportLine($"Day {d.Day}  ·  {d.SalesCount} sales",
+                        () => $"revenue {Money.Format(d.RevenueCents)}  ·  net {Money.Format(d.NetProfitCents)}  ·  balance {Money.Format(d.ClosingBalanceCents)}");
+                }
+            }
+        }
+
+        string RentHint() => businessDay != null && account.Today.RentCents == 0 ? $"  (charged at day end: {Money.Format(businessDay.RentPerDayCents)})" : string.Empty;
+        string ElectricityHint() => businessDay != null && account.Today.ElectricityCents == 0 ? $"  (day end: {Money.Format(businessDay.ElectricityPerDayCents)})" : string.Empty;
+
+        // ---------------- Stock & prices ----------------
+
+        void BuildStock()
+        {
+            if (inventory == null || inventory.Catalog == null) { Heading("No inventory found."); return; }
+            Heading("Shelf / storage stock. Tap - / + to change your price by 10c.");
+            foreach (var product in inventory.Catalog.Products)
+            {
+                if (product == null) continue;
+                var p = product;
+                var row = Row(64f);
+                AddText(row, p.DisplayName, 28, Color.white, flexible: true);
+                AddLiveText(row, () => $"Shelf {inventory.GetShelfStock(p)}/{p.ShelfCapacity}   Storage {inventory.GetBackroomStock(p)}", 26, 330f,
+                    () => inventory.GetShelfStock(p) == 0 ? new Color(1f, 0.5f, 0.5f) : new Color(0.85f, 0.88f, 0.92f));
+                AddLiveText(row, () => $"{Money.Format(inventory.GetSellPrice(p))}  (cost {Money.Format(p.CostCents)})", 26, 300f,
+                    () => inventory.GetSellPrice(p) > p.PriceCents ? new Color(1f, 0.8f, 0.45f) : new Color(0.6f, 0.95f, 0.6f));
+                AddButton(row, "-", 70f, () => inventory.SetSellPrice(p, inventory.GetSellPrice(p) - 10));
+                AddButton(row, "+", 70f, () => inventory.SetSellPrice(p, inventory.GetSellPrice(p) + 10));
+            }
+        }
+
+        // ---------------- Orders ----------------
+
+        void BuildOrders()
+        {
+            if (supplier == null || inventory == null) { Heading("No supplier service found."); return; }
+
+            Heading(() => $"Balance {Money.Format(account != null ? account.BalanceCents : 0)}   ·   delivery to the storage room in about {supplier.DeliverySeconds:0} s");
+            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+
+            if (supplier.Pending.Count > 0)
+            {
+                foreach (var delivery in supplier.Pending)
+                {
+                    var d = delivery;
+                    var row = Row(52f);
+                    AddLiveText(row, () => $"On the way: {d.Product.DisplayName} x{d.Cases} case(s)  -  {FormatTime(d.SecondsLeft)}", 26,
+                        () => new Color(1f, 0.85f, 0.5f), 0f, flexible: true);
+                }
+                Spacer();
+            }
+
+            foreach (var product in inventory.Catalog.Products)
+            {
+                if (product == null) continue;
+                var p = product;
+                var row = Row(64f);
+                AddText(row, p.DisplayName, 28, Color.white, flexible: true);
+                AddLiveText(row, () => $"Shelf {inventory.GetShelfStock(p)}  Storage {inventory.GetBackroomStock(p)}", 26, 270f,
+                    () => inventory.GetShelfStock(p) + inventory.GetBackroomStock(p) == 0 ? new Color(1f, 0.5f, 0.5f) : new Color(0.85f, 0.88f, 0.92f));
+                AddText(row, $"case of {p.UnitsPerCase}  {Money.Format(p.CaseCostCents)}", 26, new Color(0.85f, 0.88f, 0.92f), width: 290f);
+                AddButton(row, "Order", 130f, () =>
+                {
+                    feedback = supplier.TryOrder(p)
+                        ? $"Ordered 1 case of {p.DisplayName} for {Money.Format(p.CaseCostCents)}."
+                        : $"Not enough money for {p.DisplayName} ({Money.Format(p.CaseCostCents)}).";
+                    Rebuild();
+                });
+            }
+        }
+
+        // ---------------- row helpers ----------------
+
+        static string FormatTime(float seconds)
+        {
+            int s = Mathf.CeilToInt(seconds);
+            return $"{s / 60}:{s % 60:00}";
+        }
+
+        RectTransform Row(float height)
+        {
+            var go = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            go.transform.SetParent(content, false);
+            var layout = go.GetComponent<HorizontalLayoutGroup>();
+            layout.spacing = 12f;
+            layout.childAlignment = TextAnchor.MiddleLeft;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+            go.GetComponent<LayoutElement>().preferredHeight = height;
+            return (RectTransform)go.transform;
+        }
+
+        void Heading(string text) => Heading(() => text);
+
+        void Heading(Func<string> value)
+        {
+            var row = Row(56f);
+            AddLiveText(row, value, 28, () => new Color(0.75f, 0.85f, 1f), 0f, flexible: true, bold: true);
+        }
+
+        void Spacer() => Row(20f);
+
+        void ReportLine(string label, Func<string> value, bool bold = false, Func<Color> color = null)
+        {
+            var row = Row(52f);
+            var l = AddText(row, label, 28, new Color(0.85f, 0.88f, 0.92f), flexible: true);
+            if (bold) l.fontStyle = FontStyle.Bold;
+            var v = AddLiveText(row, value, 28, color ?? (() => Color.white), 640f, bold: bold);
+            v.alignment = TextAnchor.MiddleRight;
+        }
+
+        void ButtonRow(string label, float width, Action onClick)
+        {
+            var row = Row(70f);
+            AddText(row, string.Empty, 20, Color.white, flexible: true);
+            AddButton(row, label, width, onClick);
+        }
+
+        Text AddText(RectTransform row, string text, int size, Color color, float width = 0f, bool flexible = false)
+        {
+            var go = new GameObject("Text", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+            go.transform.SetParent(row, false);
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = size;
+            t.color = color;
+            t.text = text;
+            t.alignment = TextAnchor.MiddleLeft;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            var le = go.GetComponent<LayoutElement>();
+            if (flexible) le.flexibleWidth = 1f;
+            if (width > 0f) le.preferredWidth = width;
+            return t;
+        }
+
+        Text AddLiveText(RectTransform row, Func<string> value, int size, Func<Color> color, float width, bool flexible = false, bool bold = false)
+        {
+            var t = AddText(row, value(), size, color(), width, flexible);
+            if (bold) t.fontStyle = FontStyle.Bold;
+            liveTexts.Add((t, () => { t.color = color(); return value(); }));
+            return t;
+        }
+
+        Text AddLiveText(RectTransform row, Func<string> value, int size, float width, Func<Color> color) =>
+            AddLiveText(row, value, size, color, width);
+
+        Button AddButton(RectTransform row, string label, float width, Action onClick)
+        {
+            var go = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(row, false);
+            go.GetComponent<Image>().color = new Color(0.36f, 0.56f, 0.86f);
+            go.GetComponent<LayoutElement>().preferredWidth = width;
+            var button = go.GetComponent<Button>();
+            button.onClick.AddListener(() => onClick());
+
+            var text = AddText((RectTransform)go.transform, label, 28, Color.white);
+            text.alignment = TextAnchor.MiddleCenter;
+            text.fontStyle = FontStyle.Bold;
+            var rt = text.rectTransform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            Destroy(text.GetComponent<LayoutElement>());
+            return button;
+        }
+    }
+}

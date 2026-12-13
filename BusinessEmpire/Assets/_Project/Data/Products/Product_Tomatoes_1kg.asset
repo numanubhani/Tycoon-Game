@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Tomatoes 1kg
   category: 0
   priceCents: 189
+  costCents: 113
+  unitsPerCase: 12
+  shelfCapacity: 12

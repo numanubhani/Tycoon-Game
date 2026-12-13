@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Rice 2kg
   category: 6
   priceCents: 349
+  costCents: 209
+  unitsPerCase: 6
+  shelfCapacity: 8

@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: White Bread
   category: 1
   priceCents: 199
+  costCents: 119
+  unitsPerCase: 12
+  shelfCapacity: 12

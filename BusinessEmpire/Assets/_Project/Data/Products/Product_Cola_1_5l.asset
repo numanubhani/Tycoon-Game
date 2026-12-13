@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Cola 1.5L
   category: 3
   priceCents: 179
+  costCents: 107
+  unitsPerCase: 12
+  shelfCapacity: 12

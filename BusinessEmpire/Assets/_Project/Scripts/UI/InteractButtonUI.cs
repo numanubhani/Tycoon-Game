@@ -28,6 +28,13 @@ namespace BusinessEmpire.UI
             if (interactor != null) interactor.Changed -= Refresh;
         }
 
+        void Update()
+        {
+            // Keep the label live (e.g. "Restock Milk 1L (+8)" changes as the shelf fills).
+            if (interactor != null && label != null && button != null && button.gameObject.activeSelf)
+                label.text = interactor.ActionLabel;
+        }
+
         void OnClicked()
         {
             if (interactor != null) interactor.TryInteract();

@@ -15,6 +15,9 @@ namespace BusinessEmpire.Core
         /// <summary>Text shown on the interact button.</summary>
         public virtual string Prompt => prompt;
 
+        /// <summary>Text for this player's interact button; can depend on what they carry.</summary>
+        public virtual string PromptFor(PlayerInteractor who) => Prompt;
+
         /// <summary>Whether this player may interact with it right now.</summary>
         public virtual bool CanInteract(PlayerInteractor who) => isActiveAndEnabled;
 

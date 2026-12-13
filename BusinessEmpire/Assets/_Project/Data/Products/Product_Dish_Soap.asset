@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Dish Soap
   category: 8
   priceCents: 199
+  costCents: 119
+  unitsPerCase: 12
+  shelfCapacity: 12

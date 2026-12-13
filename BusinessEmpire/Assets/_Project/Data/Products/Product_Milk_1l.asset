@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Milk 1L
   category: 2
   priceCents: 149
+  costCents: 89
+  unitsPerCase: 12
+  shelfCapacity: 12

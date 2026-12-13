@@ -2,21 +2,25 @@ using System;
 
 namespace BusinessEmpire.Economy
 {
-    /// <summary>One money movement in a business account (a sale for now; expenses in M4).</summary>
+    public enum TransactionKind { Sale, Expense }
+
+    /// <summary>One money movement in a business account.</summary>
     [Serializable]
     public struct Transaction
     {
-        public long AmountCents;
-        public PaymentMethod Method;
+        public TransactionKind Kind;
+        public long AmountCents;      // always positive; Kind says the direction
+        public long CostOfGoodsCents; // sales only: what the sold items cost us
+        public PaymentMethod Method;  // sales only
+        public ExpenseCategory Expense; // expenses only
         public string Description;
+        public int Day;
         public float GameTime;
 
-        public Transaction(long amountCents, PaymentMethod method, string description, float gameTime)
-        {
-            AmountCents = amountCents;
-            Method = method;
-            Description = description;
-            GameTime = gameTime;
-        }
+        public static Transaction Sale(long revenue, long cost, PaymentMethod method, string description, int day, float time) =>
+            new Transaction { Kind = TransactionKind.Sale, AmountCents = revenue, CostOfGoodsCents = cost, Method = method, Description = description, Day = day, GameTime = time };
+
+        public static Transaction ExpenseOf(long amount, ExpenseCategory category, string description, int day, float time) =>
+            new Transaction { Kind = TransactionKind.Expense, AmountCents = amount, Expense = category, Description = description, Day = day, GameTime = time };
     }
 }

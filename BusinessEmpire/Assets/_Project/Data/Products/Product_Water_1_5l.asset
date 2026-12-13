@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Water 1.5L
   category: 3
   priceCents: 69
+  costCents: 41
+  unitsPerCase: 12
+  shelfCapacity: 12

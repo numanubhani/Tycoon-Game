@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Flour 1kg
   category: 6
   priceCents: 129
+  costCents: 77
+  unitsPerCase: 6
+  shelfCapacity: 8

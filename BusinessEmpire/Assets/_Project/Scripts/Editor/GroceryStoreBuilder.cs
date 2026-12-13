@@ -90,6 +90,7 @@ namespace BusinessEmpire.EditorTools
             // NavMesh is saved next to the scene, so the scene needs its path first.
             EditorSceneManager.SaveScene(scene, ScenePath);
             CheckoutLoopBuilder.SetupInActiveScene();
+            InventoryEconomyBuilder.SetupInActiveScene();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuild(ScenePath, first: true);
@@ -239,8 +240,6 @@ namespace BusinessEmpire.EditorTools
             SetSerialized(checkout, "cashierPoint", cashier);
             SetSerialized(checkout, "customerPayPoint", pay);
             SetSerializedArray(checkout, "queuePoints", queue);
-
-            Place(box, p, new Vector3(4.5f, 1f, 2.5f), 0f, "CounterBox");
         }
 
         static void BuildBackOfHouse(Transform p)
@@ -252,11 +251,7 @@ namespace BusinessEmpire.EditorTools
             Place(shelf, p, new Vector3(5.0f, 0f, rackZ), 180f, "Storage_Rack_3");
             Place(shelf, p, new Vector3(6.2f, 0f, rackZ), 180f, "Storage_Rack_4");
 
-            Place(pallet, p, new Vector3(5.0f, 0f, 16.2f), 0f, "Storage_Pallet");
-            Place(box, p, new Vector3(4.7f, 0.15f, 16.0f), 0f, "StockBox_1");
-            Place(box, p, new Vector3(5.1f, 0.15f, 16.0f), 0f, "StockBox_2");
-            Place(box, p, new Vector3(4.7f, 0.45f, 16.0f), 0f, "StockBox_3");
-            Place(box, p, new Vector3(5.3f, 0.15f, 16.4f), 0f, "StockBox_4");
+            Place(pallet, p, new Vector3(4.8f, 0f, 16.3f), 0f, "Storage_Pallet"); // starting stock boxes go on top (M4)
 
             // Office: desk (CCTV monitors and computer go here in M8)
             Place(desk, p, new Vector3(-4.8f, 0f, 18.3f), 180f, "Office_Desk");

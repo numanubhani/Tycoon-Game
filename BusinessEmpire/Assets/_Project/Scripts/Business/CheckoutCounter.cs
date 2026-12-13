@@ -18,6 +18,7 @@ namespace BusinessEmpire.Business
         [SerializeField] Transform customerPayPoint;
         [SerializeField] Transform[] queuePoints = new Transform[0];
         [SerializeField] BusinessAccount account;
+        [SerializeField] StoreInventory inventory;
 
         [Header("Cashier")]
         [Tooltip("How close (m) the player must stand to the cashier point to operate the till.")]
@@ -68,6 +69,7 @@ namespace BusinessEmpire.Business
             var motor = FindAnyObjectByType<PlayerMotor>();
             if (motor != null) player = motor.transform;
             if (account == null) account = GetComponentInParent<BusinessAccount>();
+            if (inventory == null) inventory = GetComponentInParent<StoreInventory>();
         }
 
         void Update()
@@ -111,7 +113,7 @@ namespace BusinessEmpire.Business
         public void CustomerArrivedAtTill(ICheckoutCustomer customer)
         {
             if (CurrentCustomer != customer || Session != null) return;
-            Session = new CheckoutSession(customer);
+            Session = new CheckoutSession(customer, p => inventory != null ? inventory.GetSellPrice(p) : p.PriceCents);
             Changed?.Invoke();
         }
 
@@ -179,7 +181,7 @@ namespace BusinessEmpire.Business
             long total = session.ScannedTotalCents;
 
             if (account != null)
-                account.RecordSale(total, session.Method, $"{session.Customer.CustomerName}: {session.ItemCount} items");
+                account.RecordSale(total, session.ScannedCostCents, session.Method, $"{session.Customer.CustomerName}: {session.ItemCount} items");
 
             Session = null;
             line.Remove(session.Customer);

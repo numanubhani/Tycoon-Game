@@ -94,7 +94,7 @@ namespace BusinessEmpire.UI
             for (int i = start; i < session.ScannedCount; i++)
             {
                 var p = session.Items[i];
-                sb.Append(p.DisplayName).Append("   ").Append(Money.Format(p.PriceCents)).Append('\n');
+                sb.Append(p.DisplayName).Append("   ").Append(Money.Format(session.ScannedPrices[i])).Append('\n');
             }
             int remaining = session.ItemCount - session.ScannedCount;
             if (remaining > 0) sb.Append($"<i>{remaining} item(s) still in the basket</i>");

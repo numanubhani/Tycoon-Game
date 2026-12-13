@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Canned Beans
   category: 6
   priceCents: 99
+  costCents: 59
+  unitsPerCase: 12
+  shelfCapacity: 12

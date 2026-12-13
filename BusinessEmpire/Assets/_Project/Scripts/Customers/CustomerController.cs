@@ -27,6 +27,8 @@ namespace BusinessEmpire.Customers
 
         NavMeshAgent agent;
         ProductCatalog catalog;
+        StoreInventory inventory;
+        BusinessAccount account;
         CheckoutCounter checkout;
         Transform exitPoint;
         Transform currentTarget;
@@ -55,6 +57,8 @@ namespace BusinessEmpire.Customers
             catalog = productCatalog;
             checkout = counter;
             exitPoint = exit;
+            inventory = counter != null ? counter.GetComponentInParent<StoreInventory>() : null;
+            account = counter != null ? counter.GetComponentInParent<BusinessAccount>() : null;
             PaymentMethod = PickPaymentMethod();
             agent.avoidancePriority = UnityEngine.Random.Range(30, 70);
             PlanShopping();
@@ -170,7 +174,16 @@ namespace BusinessEmpire.Customers
             var options = catalog.InCategory(section.Category);
             int count = UnityEngine.Random.Range(1, 3);
             for (int i = 0; i < count && options.Count > 0; i++)
-                basket.Add(options[UnityEngine.Random.Range(0, options.Count)]);
+            {
+                var wanted = options[UnityEngine.Random.Range(0, options.Count)];
+                if (inventory == null) { basket.Add(wanted); continue; }
+
+                // Too expensive compared with the usual price? Some customers put it back.
+                if (UnityEngine.Random.value > inventory.BuyChance(wanted)) continue;
+
+                if (inventory.TryTakeFromShelf(wanted)) basket.Add(wanted);
+                else if (account != null) account.RecordMissedSale(); // sold out
+            }
         }
 
         void NextSectionOrCheckout()
@@ -182,6 +195,13 @@ namespace BusinessEmpire.Customers
                 return;
             }
             currentSection = null;
+            if (basket.Count == 0)
+            {
+                // Found nothing to buy (sold out / too expensive): leave without queuing.
+                if (basketVisual != null) basketVisual.SetActive(false);
+                GoTo(CustomerState.Leaving, StorePoint.Find(StorePointType.Entrance)?.transform);
+                return;
+            }
             State = CustomerState.JoiningQueue;
             waitTimer = 0f;
         }

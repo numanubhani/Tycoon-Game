@@ -16,3 +16,6 @@ MonoBehaviour:
   displayName: Eggs (12)
   category: 2
   priceCents: 299
+  costCents: 179
+  unitsPerCase: 6
+  shelfCapacity: 10
