@@ -5,36 +5,45 @@ using BusinessEmpire.Core;
 using BusinessEmpire.Economy;
 using BusinessEmpire.Employees;
 using BusinessEmpire.Inventory;
+using BusinessEmpire.Missions;
+using BusinessEmpire.Player;
 using BusinessEmpire.Suppliers;
+using BusinessEmpire.World;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace BusinessEmpire.UI
 {
     /// <summary>
-    /// The player's phone (HUD button) and the office computer show the same business apps:
-    /// - Report: today's profit and loss, payment split, missed sales, past days
-    /// - Stock & Prices: shelf/storage stock per product, change sell prices
-    /// - Orders: order cases from the supplier, see deliveries on the way
-    /// - Staff: hire and fire employees, see what they are doing, staff notes
-    /// Rows are built in code; their texts refresh twice a second while open.
+    /// The player's phone: tap "Phone" and a full phone opens (status bar, home screen, apps, nav bar).
+    /// Apps:
+    /// - Store Manager: Report, Stock &amp; Prices, Orders, Staff (the store management system)
+    /// - Missions: first-day guide and today's missions
+    /// - Map: city map, your car, fast travel to places you have been
+    /// - Settings: joystick size, camera sensitivity, FPS counter, save
+    /// The office computers (store and home) open the same system on a bigger monitor.
+    /// Everything is built in code at start-up; texts refresh twice a second while open.
     /// </summary>
     public class PhoneUI : MonoBehaviour
     {
-        [SerializeField] GameObject window;
-        [SerializeField] RectTransform windowRect;
-        [SerializeField] Text titleText;
-        [SerializeField] RectTransform content;
-        [SerializeField] ScrollRect scroll;
-        [SerializeField] Button reportTab, stockTab, ordersTab, staffTab;
-        [SerializeField] Button closeButton;
         [SerializeField] Button phoneButton;
+        [SerializeField] Sprite roundedSprite;
+        [SerializeField] Sprite knobSprite;
 
         [Header("Sizes (reference 1920x1080)")]
-        [SerializeField] Vector2 phoneSize = new Vector2(1100f, 860f);
-        [SerializeField] Vector2 computerSize = new Vector2(1500f, 940f);
+        [SerializeField] Vector2 phoneBodySize = new Vector2(1500f, 880f);
+        [SerializeField] Vector2 monitorBodySize = new Vector2(1780f, 1010f);
+
+        public const string ShowFpsKey = "Settings.ShowFps";
+
+        static readonly Color Bezel = new Color(0.04f, 0.04f, 0.05f, 1f);
+        static readonly Color MonitorBezel = new Color(0.2f, 0.21f, 0.24f, 1f);
+        static readonly Color Wallpaper = new Color(0.09f, 0.14f, 0.27f, 1f);
+        static readonly Color AppBackground = new Color(0.07f, 0.08f, 0.11f, 1f);
+        static readonly Color Accent = new Color(0.36f, 0.56f, 0.86f);
 
         readonly List<(Text text, Func<string> value)> liveTexts = new List<(Text, Func<string>)>();
+        readonly List<Action> liveActions = new List<Action>();
         Font font;
         BusinessAccount account;
         GameClock clock;
@@ -43,16 +52,51 @@ namespace BusinessEmpire.UI
         SupplierOrderService supplier;
         StaffRoster roster;
         CleanlinessManager cleanliness;
+        GuideManager guide;
+        MissionManager missions;
+        TravelService travel;
+        CityMap cityMap;
+        PlayerInputReader input;
+
+        // chrome
+        GameObject window;
+        RectTransform body;
+        Image bodyImage;
+        Text statusLeft, statusRight;
+        GameObject homePage, appPage;
+        Text homeClock, homeInfo;
+        Text titleText;
+        RectTransform tabsRow;
+        Button reportTab, stockTab, ordersTab, staffTab;
+        RectTransform scrollRect;
+        RectTransform content;
+        ScrollRect scroll;
+        Text homeLabel;
+
+        PhoneScreen screen = PhoneScreen.Home;
         PhoneApp app = PhoneApp.Report;
+        bool computerMode;
         string feedback = string.Empty;
         string builtSignature;
         float refreshTimer;
 
         public bool IsOpen => window != null && window.activeSelf;
+        public PhoneScreen CurrentScreen => screen;
+
+        void Awake()
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var oldWindow = transform.Find("Window");            // layout from before the phone redesign
+            if (oldWindow != null) Destroy(oldWindow.gameObject);
+            // Above the clock / mission panel (25); the start menu never shows while the phone is open.
+            var canvas = GetComponent<Canvas>();
+            if (canvas != null) canvas.sortingOrder = 30;
+            BuildChrome();
+            window.SetActive(false);
+        }
 
         void Start()
         {
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             account = FindAnyObjectByType<BusinessAccount>();
             clock = FindAnyObjectByType<GameClock>();
             flow = FindAnyObjectByType<DayFlowController>();
@@ -60,36 +104,52 @@ namespace BusinessEmpire.UI
             supplier = FindAnyObjectByType<SupplierOrderService>();
             roster = FindAnyObjectByType<StaffRoster>();
             cleanliness = FindAnyObjectByType<CleanlinessManager>();
+            guide = FindAnyObjectByType<GuideManager>();
+            missions = FindAnyObjectByType<MissionManager>();
+            travel = FindAnyObjectByType<TravelService>();
+            cityMap = FindAnyObjectByType<CityMap>();
+            input = FindAnyObjectByType<PlayerInputReader>();
 
-            reportTab.onClick.AddListener(() => Show(PhoneApp.Report));
-            stockTab.onClick.AddListener(() => Show(PhoneApp.StockAndPrices));
-            ordersTab.onClick.AddListener(() => Show(PhoneApp.Orders));
-            if (staffTab != null) staffTab.onClick.AddListener(() => Show(PhoneApp.Staff));
-            closeButton.onClick.AddListener(Close);
             if (phoneButton != null) phoneButton.onClick.AddListener(() => { if (IsOpen) Close(); else Open(false); });
-            window.SetActive(false);
+            ApplySavedSettings();
         }
 
         // ---------------- open / close ----------------
 
-        /// <summary>Opens the apps. computer = true for the office computer (bigger screen).</summary>
+        /// <summary>Opens the phone (home screen), or the office computer (Store Manager on a big monitor).</summary>
         public void Open(bool computer)
         {
-            windowRect.sizeDelta = computer ? computerSize : phoneSize;
+            computerMode = computer;
+            body.sizeDelta = computer ? monitorBodySize : phoneBodySize;
+            bodyImage.color = computer ? MonitorBezel : Bezel;
+            homeLabel.text = computer ? "Desktop" : "Home";
             window.SetActive(true);
-            builtSignature = null;
             feedback = string.Empty;
-            Show(app);
+            ShowScreen(computer ? PhoneScreen.StoreManager : PhoneScreen.Home);
         }
 
         public void Close() => window.SetActive(false);
 
-        void Show(PhoneApp newApp)
+        /// <summary>Opens an app (or the home screen).</summary>
+        public void ShowScreen(PhoneScreen newScreen)
         {
-            app = newApp;
+            screen = newScreen;
+            feedback = string.Empty;
             builtSignature = null;
             Rebuild();
-            scroll.verticalNormalizedPosition = 1f;
+            if (scroll != null) scroll.verticalNormalizedPosition = 1f;
+        }
+
+        void ShowTab(PhoneApp tab)
+        {
+            app = tab;
+            ShowScreen(PhoneScreen.StoreManager);
+        }
+
+        void Back()
+        {
+            if (screen == PhoneScreen.Home) Close();
+            else ShowScreen(PhoneScreen.Home);
         }
 
         void Update()
@@ -98,46 +158,345 @@ namespace BusinessEmpire.UI
             refreshTimer -= Time.unscaledDeltaTime;
             if (refreshTimer > 0f) return;
             refreshTimer = 0.5f;
+            RefreshChrome();
             if (Signature() != builtSignature) Rebuild();
-            else foreach (var (text, value) in liveTexts) text.text = value();
+            else
+            {
+                foreach (var (text, value) in liveTexts) text.text = value();
+                foreach (var a in liveActions) a();
+            }
         }
 
         /// <summary>Changes when the list's structure (not just numbers) changes.</summary>
         string Signature() =>
-            $"{app}|{account?.PastDays.Count}|{supplier?.Pending.Count}|{feedback}|{roster?.Staff.Count}|{roster?.Candidates.Count}|{(roster != null && roster.Notes.Count > 0 ? roster.Notes[0] : "")}";
+            $"{screen}|{app}|{account?.PastDays.Count}|{supplier?.Pending.Count}|{feedback}|{roster?.Staff.Count}|{roster?.Candidates.Count}|" +
+            $"{(roster != null && roster.Notes.Count > 0 ? roster.Notes[0] : "")}|{guide?.Step}|{missions?.Missions.Count}|{CountVisited()}";
+
+        int CountVisited()
+        {
+            if (travel == null) return 0;
+            int n = 0;
+            foreach (var _ in travel.Visited) n++;
+            return n;
+        }
+
+        void RefreshChrome()
+        {
+            string time = clock != null ? clock.TimeText : "--:--";
+            statusLeft.text = clock != null ? $"{time}    Day {clock.Day}" : time;
+            statusRight.text = account != null ? $"Bank {Money.Format(account.BalanceCents)}     100%" : "100%";
+            if (homePage.activeSelf)
+            {
+                homeClock.text = time;
+                string store = clock == null ? "" : clock.IsStoreOpen ? "Store OPEN" : clock.IsDayOver ? "Day over" : "Store closed";
+                string next = guide != null && !guide.IsDone ? $"\nNext: {guide.Title}" : string.Empty;
+                homeInfo.text = $"Day {(clock != null ? clock.Day : 1)}   ·   {store}{next}";
+            }
+        }
 
         void Rebuild()
         {
             builtSignature = Signature();
             liveTexts.Clear();
+            liveActions.Clear();
             for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
 
-            titleText.text = app switch
-            {
-                PhoneApp.Report => "Business Report",
-                PhoneApp.StockAndPrices => "Stock & Prices",
-                PhoneApp.Orders => "Order Stock",
-                _ => "Staff"
-            };
-            HighlightTabs();
+            bool home = screen == PhoneScreen.Home;
+            homePage.SetActive(home);
+            appPage.SetActive(!home);
+            RefreshChrome();
+            if (home) return;
 
-            switch (app)
+            bool tabs = screen == PhoneScreen.StoreManager;
+            tabsRow.gameObject.SetActive(tabs);
+            scrollRect.offsetMax = new Vector2(-16f, tabs ? -150f : -80f);
+
+            switch (screen)
             {
-                case PhoneApp.Report: BuildReport(); break;
-                case PhoneApp.StockAndPrices: BuildStock(); break;
-                case PhoneApp.Orders: BuildOrders(); break;
-                case PhoneApp.Staff: BuildStaff(); break;
+                case PhoneScreen.StoreManager:
+                    titleText.text = "Store Manager  ·  " + (app switch
+                    {
+                        PhoneApp.Report => "Business Report",
+                        PhoneApp.StockAndPrices => "Stock & Prices",
+                        PhoneApp.Orders => "Order Stock",
+                        _ => "Staff"
+                    });
+                    HighlightTabs();
+                    switch (app)
+                    {
+                        case PhoneApp.Report: BuildReport(); break;
+                        case PhoneApp.StockAndPrices: BuildStock(); break;
+                        case PhoneApp.Orders: BuildOrders(); break;
+                        case PhoneApp.Staff: BuildStaff(); break;
+                    }
+                    break;
+                case PhoneScreen.Missions: titleText.text = "Missions"; BuildMissions(); break;
+                case PhoneScreen.Map: titleText.text = "Map"; BuildMap(); break;
+                case PhoneScreen.Settings: titleText.text = "Settings"; BuildSettings(); break;
             }
             foreach (var (text, value) in liveTexts) text.text = value();
+            foreach (var a in liveActions) a();
         }
 
         void HighlightTabs()
         {
-            Color on = new Color(0.36f, 0.56f, 0.86f), off = new Color(0.22f, 0.25f, 0.3f);
-            reportTab.image.color = app == PhoneApp.Report ? on : off;
-            stockTab.image.color = app == PhoneApp.StockAndPrices ? on : off;
-            ordersTab.image.color = app == PhoneApp.Orders ? on : off;
-            if (staffTab != null) staffTab.image.color = app == PhoneApp.Staff ? on : off;
+            Color off = new Color(0.22f, 0.25f, 0.3f);
+            reportTab.image.color = app == PhoneApp.Report ? Accent : off;
+            stockTab.image.color = app == PhoneApp.StockAndPrices ? Accent : off;
+            ordersTab.image.color = app == PhoneApp.Orders ? Accent : off;
+            staffTab.image.color = app == PhoneApp.Staff ? Accent : off;
+        }
+
+        // ---------------- phone chrome (built once) ----------------
+
+        void BuildChrome()
+        {
+            window = new GameObject("PhoneWindow", typeof(RectTransform));
+            window.transform.SetParent(transform, false);
+            Stretch((RectTransform)window.transform, Vector2.zero, Vector2.zero);
+
+            var overlay = MakeImage("Dim", window.transform, null, new Color(0f, 0f, 0f, 0.55f));
+            Stretch(overlay.rectTransform, Vector2.zero, Vector2.zero);
+
+            bodyImage = MakeImage("PhoneBody", window.transform, roundedSprite, Bezel);
+            body = bodyImage.rectTransform;
+            body.anchorMin = body.anchorMax = new Vector2(0.5f, 0.5f);
+            body.sizeDelta = phoneBodySize;
+
+            // Camera dot on the left bezel (the phone is held sideways)
+            var cam = MakeImage("CameraDot", body, knobSprite, new Color(0.15f, 0.15f, 0.18f));
+            cam.rectTransform.anchorMin = cam.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            cam.rectTransform.anchoredPosition = new Vector2(30f, 0f);
+            cam.rectTransform.sizeDelta = new Vector2(18f, 18f);
+
+            var screenImage = MakeImage("Screen", body, roundedSprite, Wallpaper);
+            var screenRt = screenImage.rectTransform;
+            Stretch(screenRt, new Vector2(60f, 24f), new Vector2(-60f, -24f));
+
+            // Status bar
+            var status = MakeImage("StatusBar", screenRt, null, new Color(0f, 0f, 0f, 0.35f));
+            TopStrip(status.rectTransform, 0f, 48f, 0f, 0f);
+            statusLeft = MakeText(status.transform, "Left", "", 26, Color.white, TextAnchor.MiddleLeft);
+            Stretch(statusLeft.rectTransform, new Vector2(22f, 0f), new Vector2(-22f, 0f));
+            statusRight = MakeText(status.transform, "Right", "", 26, Color.white, TextAnchor.MiddleRight);
+            Stretch(statusRight.rectTransform, new Vector2(22f, 0f), new Vector2(-22f, 0f));
+
+            // Navigation bar
+            var nav = MakeImage("NavBar", screenRt, null, new Color(0f, 0f, 0f, 0.45f));
+            var navRt = nav.rectTransform;
+            navRt.anchorMin = new Vector2(0f, 0f);
+            navRt.anchorMax = new Vector2(1f, 0f);
+            navRt.pivot = new Vector2(0.5f, 0f);
+            navRt.offsetMin = new Vector2(0f, 0f);
+            navRt.offsetMax = new Vector2(0f, 76f);
+            var navLayout = nav.gameObject.AddComponent<HorizontalLayoutGroup>();
+            navLayout.childAlignment = TextAnchor.MiddleCenter;
+            navLayout.spacing = 120f;
+            navLayout.padding = new RectOffset(0, 0, 8, 8);
+            navLayout.childControlWidth = navLayout.childControlHeight = true;
+            navLayout.childForceExpandWidth = navLayout.childForceExpandHeight = false;
+            NavButton(navRt, "<  Back", Back);
+            homeLabel = NavButton(navRt, "Home", () => ShowScreen(PhoneScreen.Home));
+            NavButton(navRt, "Close  X", Close);
+
+            // Pages
+            var pages = new GameObject("Pages", typeof(RectTransform)).GetComponent<RectTransform>();
+            pages.SetParent(screenRt, false);
+            Stretch(pages, new Vector2(0f, 76f), new Vector2(0f, -48f));
+            BuildHomePage(pages);
+            BuildAppPage(pages);
+        }
+
+        Text NavButton(RectTransform parent, string label, Action onClick)
+        {
+            var go = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = roundedSprite;
+            img.type = Image.Type.Sliced;
+            img.color = new Color(1f, 1f, 1f, 0.12f);
+            var le = go.GetComponent<LayoutElement>();
+            le.preferredWidth = 240f;
+            le.preferredHeight = 60f;
+            go.GetComponent<Button>().onClick.AddListener(() => onClick());
+            var t = MakeText(go.transform, "Label", label, 30, Color.white, TextAnchor.MiddleCenter);
+            Stretch(t.rectTransform, Vector2.zero, Vector2.zero);
+            t.fontStyle = FontStyle.Bold;
+            return t;
+        }
+
+        void BuildHomePage(RectTransform pages)
+        {
+            homePage = new GameObject("HomeScreen", typeof(RectTransform));
+            var rt = (RectTransform)homePage.transform;
+            rt.SetParent(pages, false);
+            Stretch(rt, Vector2.zero, Vector2.zero);
+
+            homeClock = MakeText(rt, "Clock", "09:00", 120, Color.white, TextAnchor.MiddleCenter);
+            TopStrip(homeClock.rectTransform, 20f, 150f, 0f, 0f);
+            homeClock.fontStyle = FontStyle.Bold;
+            homeInfo = MakeText(rt, "Info", "", 32, new Color(0.85f, 0.9f, 1f), TextAnchor.UpperCenter);
+            TopStrip(homeInfo.rectTransform, 175f, 100f, 0f, 0f);
+
+            var grid = new GameObject("Apps", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            grid.SetParent(rt, false);
+            grid.anchorMin = new Vector2(0f, 0f);
+            grid.anchorMax = new Vector2(1f, 0f);
+            grid.pivot = new Vector2(0.5f, 0f);
+            grid.offsetMin = new Vector2(0f, 40f);
+            grid.offsetMax = new Vector2(0f, 300f);
+            var layout = grid.GetComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = 80f;
+            layout.childControlWidth = layout.childControlHeight = true;
+            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+
+            AppIcon(grid, "Store Manager", "$", new Color(0.2f, 0.65f, 0.35f), () => ShowScreen(PhoneScreen.StoreManager));
+            AppIcon(grid, "Missions", "!", new Color(0.92f, 0.58f, 0.18f), () => ShowScreen(PhoneScreen.Missions));
+            AppIcon(grid, "Map", "M", new Color(0.25f, 0.55f, 0.9f), () => ShowScreen(PhoneScreen.Map));
+            AppIcon(grid, "Settings", "=", new Color(0.45f, 0.47f, 0.52f), () => ShowScreen(PhoneScreen.Settings));
+        }
+
+        void AppIcon(RectTransform parent, string label, string glyph, Color color, Action onClick)
+        {
+            var root = new GameObject(label, typeof(RectTransform), typeof(LayoutElement));
+            root.transform.SetParent(parent, false);
+            var le = root.GetComponent<LayoutElement>();
+            le.preferredWidth = 200f;
+            le.preferredHeight = 250f;
+
+            var icon = MakeImage("Icon", root.transform, roundedSprite, color);
+            var irt = icon.rectTransform;
+            irt.anchorMin = irt.anchorMax = new Vector2(0.5f, 1f);
+            irt.pivot = new Vector2(0.5f, 1f);
+            irt.anchoredPosition = Vector2.zero;
+            irt.sizeDelta = new Vector2(180f, 180f);
+            var button = icon.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(() => onClick());
+            var g = MakeText(icon.transform, "Glyph", glyph, 96, Color.white, TextAnchor.MiddleCenter);
+            Stretch(g.rectTransform, Vector2.zero, Vector2.zero);
+            g.fontStyle = FontStyle.Bold;
+
+            var t = MakeText(root.transform, "Label", label, 28, Color.white, TextAnchor.MiddleCenter);
+            var trt = t.rectTransform;
+            trt.anchorMin = new Vector2(0f, 0f);
+            trt.anchorMax = new Vector2(1f, 0f);
+            trt.pivot = new Vector2(0.5f, 0f);
+            trt.offsetMin = new Vector2(-30f, 0f);
+            trt.offsetMax = new Vector2(30f, 56f);
+        }
+
+        void BuildAppPage(RectTransform pages)
+        {
+            var bg = MakeImage("AppScreen", pages, null, AppBackground);
+            appPage = bg.gameObject;
+            Stretch(bg.rectTransform, Vector2.zero, Vector2.zero);
+            var rt = bg.rectTransform;
+
+            titleText = MakeText(rt, "Title", "", 36, Color.white, TextAnchor.MiddleLeft);
+            TopStrip(titleText.rectTransform, 6f, 64f, 26f, 26f);
+            titleText.fontStyle = FontStyle.Bold;
+
+            tabsRow = new GameObject("Tabs", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            tabsRow.SetParent(rt, false);
+            TopStrip(tabsRow, 76f, 64f, 16f, 16f);
+            var hl = tabsRow.GetComponent<HorizontalLayoutGroup>();
+            hl.spacing = 12f;
+            hl.childControlWidth = hl.childControlHeight = true;
+            hl.childForceExpandWidth = hl.childForceExpandHeight = true;
+            reportTab = TabButton("Report", () => ShowTab(PhoneApp.Report));
+            stockTab = TabButton("Stock & Prices", () => ShowTab(PhoneApp.StockAndPrices));
+            ordersTab = TabButton("Orders", () => ShowTab(PhoneApp.Orders));
+            staffTab = TabButton("Staff", () => ShowTab(PhoneApp.Staff));
+
+            var viewport = new GameObject("Scroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect)).GetComponent<RectTransform>();
+            viewport.SetParent(rt, false);
+            Stretch(viewport, new Vector2(16f, 10f), new Vector2(-16f, -150f));
+            viewport.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.03f);
+            scrollRect = viewport;
+
+            content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter)).GetComponent<RectTransform>();
+            content.SetParent(viewport, false);
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.offsetMin = content.offsetMax = Vector2.zero;
+            var vl = content.GetComponent<VerticalLayoutGroup>();
+            vl.padding = new RectOffset(14, 14, 10, 10);
+            vl.spacing = 6f;
+            vl.childControlWidth = vl.childControlHeight = true;
+            vl.childForceExpandWidth = true;
+            vl.childForceExpandHeight = false;
+            content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            scroll = viewport.GetComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.viewport = viewport;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 40f;
+        }
+
+        Button TabButton(string label, Action onClick)
+        {
+            var go = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(tabsRow, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = roundedSprite;
+            img.type = Image.Type.Sliced;
+            var b = go.GetComponent<Button>();
+            b.onClick.AddListener(() => onClick());
+            var t = MakeText(go.transform, "Label", label, 30, Color.white, TextAnchor.MiddleCenter);
+            Stretch(t.rectTransform, Vector2.zero, Vector2.zero);
+            t.fontStyle = FontStyle.Bold;
+            return b;
+        }
+
+        Image MakeImage(string name, Transform parent, Sprite sprite, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = sprite;
+            img.type = sprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            img.color = color;
+            return img;
+        }
+
+        Text MakeText(Transform parent, string name, string text, int size, Color color, TextAnchor align)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = size;
+            t.color = color;
+            t.text = text;
+            t.alignment = align;
+            t.supportRichText = true;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            return t;
+        }
+
+        static void Stretch(RectTransform rt, Vector2 offsetMin, Vector2 offsetMax)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.offsetMin = offsetMin;
+            rt.offsetMax = offsetMax;
+        }
+
+        static void TopStrip(RectTransform rt, float top, float height, float left, float right)
+        {
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.offsetMin = new Vector2(left, -top - height);
+            rt.offsetMax = new Vector2(-right, -top);
         }
 
         // ---------------- Report ----------------
@@ -334,6 +693,230 @@ namespace BusinessEmpire.UI
 
         static string Stars(int n) => new string('*', n) + new string('.', 5 - n);
 
+        // ---------------- Missions app ----------------
+
+        void BuildMissions()
+        {
+            Heading(() => clock != null ? $"Day {clock.Day}   ·   {clock.TimeText}" : "Today");
+            if (guide != null && !guide.IsDone)
+            {
+                Heading($"First day guide  -  step {(int)guide.Step + 1} of {(int)GuideStep.Done}");
+                var row = Row(56f);
+                AddLiveText(row, () => guide.Title, 30, () => new Color(1f, 0.85f, 0.4f), 0f, flexible: true, bold: true);
+                var hint = Row(90f);
+                AddLiveText(hint, () => guide.Hint, 26, () => new Color(0.85f, 0.88f, 0.92f), 0f, flexible: true);
+                Spacer();
+            }
+
+            Heading("Today's missions");
+            if (missions == null || missions.Missions.Count == 0)
+            {
+                Heading(guide != null && !guide.IsDone ? "Daily missions start after the first-day guide." : "No missions today - they start tomorrow morning.");
+                return;
+            }
+            foreach (var mission in missions.Missions)
+            {
+                var m = mission;
+                var row = Row(64f);
+                AddLiveText(row, () => m.Completed ? "DONE" : m.Failed ? "MISSED" : "...", 26,
+                    () => m.Completed ? new Color(0.5f, 0.95f, 0.5f) : m.Failed ? new Color(1f, 0.5f, 0.5f) : new Color(1f, 0.85f, 0.4f), 130f, bold: true);
+                AddLiveText(row, () => MissionManager.Describe(m), 26, () => Color.white, 0f, flexible: true);
+            }
+            Spacer();
+            Heading("Rewards are paid into the store account when a mission is done.");
+        }
+
+        // ---------------- Map app ----------------
+
+        void BuildMap()
+        {
+            if (travel == null) { Heading("No map in this scene."); return; }
+
+            var row = Row(420f);
+            var mapBg = MakeImage("Map", row, roundedSprite, new Color(0.2f, 0.36f, 0.22f));
+            var mapLe = mapBg.gameObject.AddComponent<LayoutElement>();
+            mapLe.preferredWidth = 840f;
+            var mapRt = mapBg.rectTransform;
+            if (cityMap != null)
+            {
+                foreach (var b in cityMap.Buildings) MapRect(mapRt, b, new Color(0.45f, 0.45f, 0.48f));
+                foreach (var r in cityMap.Roads) MapRect(mapRt, r, new Color(0.15f, 0.15f, 0.17f));
+            }
+            foreach (TravelDestination d in Enum.GetValues(typeof(TravelDestination)))
+            {
+                var p = travel.Point(d);
+                if (p == null) continue;
+                var marker = MapDot(mapRt, d == TravelDestination.Home ? "H" : "S", d == TravelDestination.Home ? new Color(0.35f, 0.65f, 1f) : new Color(0.3f, 0.85f, 0.4f), 44f, roundedSprite);
+                PlaceOnMap(marker, p.transform.position);
+            }
+            if (travel.Car != null)
+            {
+                var car = MapDot(mapRt, "", new Color(1f, 0.6f, 0.2f), 22f, roundedSprite);
+                liveActions.Add(() => PlaceOnMap(car, travel.Car.transform.position));
+            }
+            var you = MapDot(mapRt, "", Color.white, 26f, knobSprite);
+            liveActions.Add(() => PlaceOnMap(you, travel.PlayerPosition));
+
+            var legend = AddText(row, "", 26, new Color(0.85f, 0.88f, 0.92f), flexible: true);
+            legend.text = "<b>Map</b>\n\n<color=#59A6FF>H</color>  Home\n<color=#4DD966>S</color>  Your grocery store\n<color=#FF9933>■</color>  Your car\n<color=#FFFFFF>●</color>  You\n\n" +
+                          $"Fast travel takes {travel.FastTravelMinutes:0} min of game time and brings your car with you.";
+            legend.alignment = TextAnchor.UpperLeft;
+            legend.verticalOverflow = VerticalWrapMode.Overflow;
+
+            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+            foreach (TravelDestination d in Enum.GetValues(typeof(TravelDestination)))
+            {
+                var p = travel.Point(d);
+                if (p == null) continue;
+                var dest = d;
+                var line = Row(70f);
+                AddText(line, p.DisplayName, 30, Color.white, width: 330f).fontStyle = FontStyle.Bold;
+                AddLiveText(line, () =>
+                {
+                    if (travel.IsPlayerAt(dest)) return "You are here";
+                    string dist = $"{travel.DistanceTo(dest):0} m away";
+                    return travel.HasVisited(dest) ? dist : dist + "   ·   drive there once to unlock fast travel";
+                }, 26, () => new Color(0.85f, 0.88f, 0.92f), 0f, flexible: true);
+                if (travel.HasVisited(dest))
+                {
+                    var go = AddButton(line, "Fast travel", 220f, () =>
+                    {
+                        if (travel.FastTravel(dest)) Close();
+                        else { travel.CanFastTravel(dest, out string why); feedback = why; Rebuild(); }
+                    }).gameObject;
+                    liveActions.Add(() => go.SetActive(!travel.IsPlayerAt(dest)));
+                }
+            }
+        }
+
+        void MapRect(RectTransform map, Vector4 worldRect, Color color)
+        {
+            var img = MakeImage("Rect", map, null, color);
+            img.raycastTarget = false;
+            var rt = img.rectTransform;
+            Vector2 min = cityMap.Normalize(new Vector3(worldRect.x, 0f, worldRect.y));
+            Vector2 max = cityMap.Normalize(new Vector3(worldRect.z, 0f, worldRect.w));
+            rt.anchorMin = min;
+            rt.anchorMax = max;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+        }
+
+        RectTransform MapDot(RectTransform map, string label, Color color, float size, Sprite sprite)
+        {
+            var img = MakeImage("Marker", map, sprite, color);
+            img.raycastTarget = false;
+            var rt = img.rectTransform;
+            rt.sizeDelta = new Vector2(size, size);
+            if (!string.IsNullOrEmpty(label))
+            {
+                var t = MakeText(rt, "Label", label, 28, Color.white, TextAnchor.MiddleCenter);
+                Stretch(t.rectTransform, Vector2.zero, Vector2.zero);
+                t.fontStyle = FontStyle.Bold;
+            }
+            return rt;
+        }
+
+        void PlaceOnMap(RectTransform marker, Vector3 world)
+        {
+            if (marker == null) return;
+            Vector2 n = cityMap != null ? cityMap.Normalize(world) : new Vector2(0.5f, 0.5f);
+            marker.anchorMin = marker.anchorMax = n;
+            marker.anchoredPosition = Vector2.zero;
+        }
+
+        // ---------------- Settings app ----------------
+
+        void BuildSettings()
+        {
+            Heading("Controls");
+            SliderRow("Joystick size", JoystickSizer.MinScale, JoystickSizer.MaxScale, JoystickSizer.CurrentScale,
+                JoystickSizer.SetScale, v => $"{v * 100f:0}%");
+            SliderRow("Camera sensitivity", 0.4f, 2.5f, input != null ? input.LookSensitivity : 1f, v =>
+            {
+                if (input != null) input.LookSensitivity = v;
+                PlayerPrefs.SetFloat(PlayerInputReader.LookSensitivityKey, v);
+                PlayerPrefs.Save();
+            }, v => $"{v:0.0}x");
+
+            Spacer();
+            Heading("Display");
+            var fpsRow = Row(70f);
+            AddText(fpsRow, "Show FPS counter", 28, Color.white, flexible: true);
+            AddLiveText(fpsRow, () => PlayerPrefs.GetInt(ShowFpsKey, 1) == 1 ? "On" : "Off", 28, () => Color.white, 100f);
+            AddButton(fpsRow, "Switch", 180f, () => SetShowFps(PlayerPrefs.GetInt(ShowFpsKey, 1) != 1));
+
+            Spacer();
+            Heading("Game");
+            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+            if (flow != null)
+                ButtonRow("Save game", 300f, () => { feedback = flow.SaveNow() ? "Game saved." : "Could not save."; Rebuild(); });
+            ButtonRow("Reset settings", 300f, () =>
+            {
+                JoystickSizer.SetScale(JoystickSizer.DefaultScale);
+                if (input != null) input.LookSensitivity = 1f;
+                PlayerPrefs.SetFloat(PlayerInputReader.LookSensitivityKey, 1f);
+                SetShowFps(true);
+                feedback = "Settings reset.";
+                Rebuild();
+            });
+            Heading("Settings are kept on this device.");
+        }
+
+        void ApplySavedSettings() => SetShowFps(PlayerPrefs.GetInt(ShowFpsKey, 1) == 1);
+
+        void SetShowFps(bool show)
+        {
+            PlayerPrefs.SetInt(ShowFpsKey, show ? 1 : 0);
+            PlayerPrefs.Save();
+            var fps = FindAnyObjectByType<FpsCounter>(FindObjectsInactive.Include);
+            if (fps != null) fps.gameObject.SetActive(show);
+        }
+
+        void SliderRow(string label, float min, float max, float value, Action<float> onChange, Func<float, string> format)
+        {
+            var row = Row(76f);
+            AddText(row, label, 28, Color.white, width: 330f);
+
+            var go = new GameObject("Slider", typeof(RectTransform), typeof(Slider), typeof(LayoutElement));
+            go.transform.SetParent(row, false);
+            go.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            var rt = (RectTransform)go.transform;
+
+            var track = MakeImage("Track", rt, roundedSprite, new Color(0.25f, 0.27f, 0.32f));
+            track.rectTransform.anchorMin = new Vector2(0f, 0.38f);
+            track.rectTransform.anchorMax = new Vector2(1f, 0.62f);
+            track.rectTransform.offsetMin = new Vector2(10f, 0f);
+            track.rectTransform.offsetMax = new Vector2(-10f, 0f);
+
+            var fillArea = new GameObject("FillArea", typeof(RectTransform)).GetComponent<RectTransform>();
+            fillArea.SetParent(rt, false);
+            fillArea.anchorMin = new Vector2(0f, 0.38f);
+            fillArea.anchorMax = new Vector2(1f, 0.62f);
+            fillArea.offsetMin = new Vector2(10f, 0f);
+            fillArea.offsetMax = new Vector2(-10f, 0f);
+            var fill = MakeImage("Fill", fillArea, roundedSprite, Accent);
+            fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;
+
+            var handleArea = new GameObject("HandleArea", typeof(RectTransform)).GetComponent<RectTransform>();
+            handleArea.SetParent(rt, false);
+            Stretch(handleArea, new Vector2(24f, 0f), new Vector2(-24f, 0f));
+            var handle = MakeImage("Handle", handleArea, knobSprite, Color.white);
+            handle.rectTransform.sizeDelta = new Vector2(52f, -16f);
+
+            var slider = go.GetComponent<Slider>();
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform;
+            slider.targetGraphic = handle;
+            slider.direction = Slider.Direction.LeftToRight;
+            slider.minValue = min;
+            slider.maxValue = max;
+            slider.value = Mathf.Clamp(value, min, max);
+
+            var valueText = AddText(row, format(slider.value), 28, Color.white, width: 120f);
+            valueText.alignment = TextAnchor.MiddleRight;
+            slider.onValueChanged.AddListener(v => { onChange(v); valueText.text = format(v); });
+        }
+
         // ---------------- row helpers ----------------
 
         static string FormatTime(float seconds)
@@ -417,7 +1000,10 @@ namespace BusinessEmpire.UI
         {
             var go = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(row, false);
-            go.GetComponent<Image>().color = new Color(0.36f, 0.56f, 0.86f);
+            var image = go.GetComponent<Image>();
+            image.sprite = roundedSprite;
+            image.type = roundedSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            image.color = Accent;
             go.GetComponent<LayoutElement>().preferredWidth = width;
             var button = go.GetComponent<Button>();
             button.onClick.AddListener(() => onClick());

@@ -14,7 +14,7 @@ namespace BusinessEmpire.Core
     {
         [Tooltip("In-game minutes per real second (1 = a 12-hour shop day takes 12 real minutes).")]
         [SerializeField] float gameMinutesPerSecond = 1f;
-        [SerializeField] int dayStartMinute = 8 * 60;   // 08:00
+        [SerializeField] int dayStartMinute = 7 * 60 + 30;   // 07:30 (wake up at home)
         [SerializeField] int openingMinute = 9 * 60;    // 09:00
         [SerializeField] int closingMinute = 21 * 60;   // 21:00
         [Tooltip("Customers still inside at closing get this long to finish before the day ends.")]
@@ -72,6 +72,15 @@ namespace BusinessEmpire.Core
             IsStoreOpen = true;
             HasOpenedToday = true;
             StoreOpened?.Invoke();
+        }
+
+        /// <summary>Moves time forward (fast travel). Before opening, time still stops at opening time.</summary>
+        public void AdvanceMinutes(float minutes)
+        {
+            if (dayEnded || minutes <= 0f) return;
+            float next = minuteOfDay + minutes;
+            if (!HasOpenedToday && next >= openingMinute) next = Mathf.Max(minuteOfDay, openingMinute);
+            minuteOfDay = next;
         }
 
         /// <summary>Closes the store (automatically at closing time, or early by the player).</summary>

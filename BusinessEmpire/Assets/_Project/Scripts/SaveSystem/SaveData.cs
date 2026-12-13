@@ -10,7 +10,7 @@ namespace BusinessEmpire.SaveSystem
     [Serializable]
     public class SaveData
     {
-        public int Version = 1;
+        public int Version = 2;   // 2 = M7 (player / car location, visited places)
         public string SavedAt;
 
         // Clock
@@ -40,6 +40,14 @@ namespace BusinessEmpire.SaveSystem
         public GuideStep GuideStep;
         public List<Mission> Missions = new List<Mission>();
         public List<SerializableVector3> Spills = new List<SerializableVector3>();
+
+        // World (M7)
+        public bool HasLocation;
+        public SerializableVector3 PlayerPosition;
+        public float PlayerYaw;
+        public SerializableVector3 CarPosition;
+        public float CarYaw;
+        public List<int> VisitedPlaces = new List<int>();
     }
 
     [Serializable] public class ShelfEntry { public string ProductId; public int Units; }

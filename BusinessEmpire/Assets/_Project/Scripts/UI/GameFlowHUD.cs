@@ -2,6 +2,7 @@ using System.Text;
 using BusinessEmpire.Core;
 using BusinessEmpire.Economy;
 using BusinessEmpire.Missions;
+using BusinessEmpire.World;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -35,6 +36,8 @@ namespace BusinessEmpire.UI
         GuideManager guide;
         MissionManager missions;
         DayFlowController flow;
+        TravelService travel;
+        Button driveHomeButton;
         bool confirmNewGame;
         bool hasSave;
         float refreshTimer;
@@ -45,9 +48,11 @@ namespace BusinessEmpire.UI
             guide = FindAnyObjectByType<GuideManager>();
             missions = FindAnyObjectByType<MissionManager>();
             flow = FindAnyObjectByType<DayFlowController>();
+            travel = FindAnyObjectByType<TravelService>();
 
             openButton.onClick.AddListener(() => clock?.OpenStore());
-            sleepButton.onClick.AddListener(() => flow?.Sleep());
+            sleepButton.onClick.AddListener(() => flow?.SleepAtHome());
+            SetupSummaryButtons();
             continueButton.onClick.AddListener(() => flow?.Continue());
             newGameButton.onClick.AddListener(OnNewGame);
             summaryPanel.SetActive(false);
@@ -71,11 +76,26 @@ namespace BusinessEmpire.UI
             clockText.text = $"Day {clock.Day}   {clock.TimeText}   {status}";
 
             bool guideAllowsOpening = guide == null || guide.Step >= GuideStep.OpenStore;
-            openButton.gameObject.SetActive(clock.CanOpen && guideAllowsOpening && !summaryPanel.activeSelf && !startMenu.activeSelf);
+            bool atStore = travel == null || !travel.HasPoint(TravelDestination.GroceryStore) || travel.IsPlayerAt(TravelDestination.GroceryStore);
+            openButton.gameObject.SetActive(clock.CanOpen && guideAllowsOpening && atStore && !summaryPanel.activeSelf && !startMenu.activeSelf);
         }
 
         void RefreshMissions()
         {
+            if (clock != null && clock.IsDayOver && !summaryPanel.activeSelf)
+            {
+                missionTitle.text = "Day over - time to go home";
+                missionBody.text = "Drive home and sleep in your bed to start tomorrow.\nIn a hurry? Phone > Map > Home.";
+                return;
+            }
+            if (clock != null && !clock.HasOpenedToday && travel != null && travel.HasPoint(TravelDestination.GroceryStore)
+                && !travel.IsPlayerAt(TravelDestination.GroceryStore) && (guide == null || guide.IsDone))
+            {
+                missionTitle.text = $"Good morning - Day {clock.Day}";
+                missionBody.text = $"Drive to your store and open it ({travel.DistanceTo(TravelDestination.GroceryStore):0} m away).\n" +
+                                   (travel.HasVisited(TravelDestination.GroceryStore) ? "Or use Phone > Map to fast travel." : "Walk up to your car and press Drive.");
+                return;
+            }
             if (guide != null && !guide.IsDone)
             {
                 missionTitle.text = $"First day  {(int)guide.Step + 1}/{(int)GuideStep.Done}:  {guide.Title}";
@@ -129,6 +149,26 @@ namespace BusinessEmpire.UI
         }
 
         public void HideDaySummary() => summaryPanel.SetActive(false);
+
+        /// <summary>Two choices under the day summary: sleep now (fast travel home) or drive home yourself.</summary>
+        void SetupSummaryButtons()
+        {
+            var sleepRect = (RectTransform)sleepButton.transform;
+            sleepRect.sizeDelta = new Vector2(500f, 100f);
+            sleepRect.anchoredPosition = new Vector2(-265f, 80f);
+            var sleepLabel = sleepButton.GetComponentInChildren<Text>();
+            if (sleepLabel != null) sleepLabel.text = "Go home & sleep";
+
+            driveHomeButton = Instantiate(sleepButton, sleepButton.transform.parent);
+            driveHomeButton.name = "DriveHomeButton";
+            driveHomeButton.onClick.RemoveAllListeners();
+            driveHomeButton.onClick.AddListener(() => flow?.DriveHomeYourself());
+            var driveRect = (RectTransform)driveHomeButton.transform;
+            driveRect.anchoredPosition = new Vector2(265f, 80f);
+            driveHomeButton.image.color = new Color(0.25f, 0.7f, 0.35f);
+            var driveLabel = driveHomeButton.GetComponentInChildren<Text>();
+            if (driveLabel != null) driveLabel.text = "Drive home myself";
+        }
 
         // ---------------- start menu ----------------
 

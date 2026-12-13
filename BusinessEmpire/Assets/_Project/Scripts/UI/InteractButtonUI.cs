@@ -30,6 +30,14 @@ namespace BusinessEmpire.UI
 
         void Update()
         {
+            // Hidden while the interactor is switched off (e.g. while driving).
+            if (interactor != null && button != null && !interactor.isActiveAndEnabled)
+            {
+                if (button.gameObject.activeSelf) button.gameObject.SetActive(false);
+                return;
+            }
+            if (interactor != null && button != null && !button.gameObject.activeSelf && interactor.CanAct) Refresh();
+
             // Keep the label live (e.g. "Restock Milk 1L (+8)" changes as the shelf fills).
             if (interactor != null && label != null && button != null && button.gameObject.activeSelf)
                 label.text = interactor.ActionLabel;
@@ -42,7 +50,7 @@ namespace BusinessEmpire.UI
 
         void Refresh()
         {
-            bool show = interactor != null && interactor.CanAct;
+            bool show = interactor != null && interactor.isActiveAndEnabled && interactor.CanAct;
             if (button != null) button.gameObject.SetActive(show);
             if (label != null && show) label.text = interactor.ActionLabel;
         }

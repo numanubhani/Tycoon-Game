@@ -28,6 +28,12 @@ namespace BusinessEmpire.Player
         /// <summary>Movement input, magnitude 0..1.</summary>
         public Vector2 Move { get; private set; }
 
+        /// <summary>Settings key for the camera look sensitivity (1 = default).</summary>
+        public const string LookSensitivityKey = "Settings.LookSensitivity";
+
+        /// <summary>Multiplier for touch and mouse look (Phone > Settings).</summary>
+        public float LookSensitivity { get; set; } = 1f;
+
         /// <summary>Raised on the frame the interact input is pressed.</summary>
         public event Action InteractPressed;
 
@@ -48,6 +54,8 @@ namespace BusinessEmpire.Player
             interactAction = new InputAction("Interact", InputActionType.Button, "<Keyboard>/e");
             interactAction.AddBinding("<Gamepad>/buttonSouth");
         }
+
+        void Start() => LookSensitivity = Mathf.Clamp(PlayerPrefs.GetFloat(LookSensitivityKey, 1f), 0.4f, 2.5f);
 
         void OnEnable()
         {
@@ -92,7 +100,7 @@ namespace BusinessEmpire.Player
             if (mouseLookHoldAction.IsPressed())
                 degrees += mouseLookAction.ReadValue<Vector2>() * mouseLookScale;
 
-            return degrees;
+            return degrees * LookSensitivity;
         }
     }
 }

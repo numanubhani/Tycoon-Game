@@ -9,6 +9,9 @@ using BusinessEmpire.Inventory;
 using BusinessEmpire.Missions;
 using BusinessEmpire.Suppliers;
 using UnityEngine;
+using BusinessEmpire.Player;
+using BusinessEmpire.Vehicles;
+using BusinessEmpire.World;
 
 namespace BusinessEmpire.SaveSystem
 {
@@ -120,6 +123,7 @@ namespace BusinessEmpire.SaveSystem
             if (missions != null) d.Missions.AddRange(missions.Missions);
             if (cleanliness != null)
                 foreach (var s in cleanliness.Spots) if (s != null) d.Spills.Add(new SerializableVector3(s.transform.position));
+            CaptureLocation(d);
             return d;
         }
 
@@ -189,6 +193,46 @@ namespace BusinessEmpire.SaveSystem
                 cleanliness.ClearAll();
                 foreach (var s in d.Spills) cleanliness.SpawnAt(s.ToVector3());
             }
+            ApplyLocation(d);
+        }
+
+        void CaptureLocation(SaveData d)
+        {
+            var travel = FindAnyObjectByType<TravelService>();
+            var player = FindAnyObjectByType<PlayerMotor>(FindObjectsInactive.Include);
+            var car = FindAnyObjectByType<CarController>();
+            if (travel == null || player == null) return;
+
+            d.HasLocation = true;
+            var driven = CarController.Driven;
+            // While driving, the player is saved standing next to the driver door.
+            Vector3 playerPos = driven != null ? driven.transform.position - driven.transform.right * 1.6f : player.transform.position;
+            float playerYaw = driven != null ? driven.transform.eulerAngles.y : player.transform.eulerAngles.y;
+            d.PlayerPosition = new SerializableVector3(playerPos);
+            d.PlayerYaw = playerYaw;
+            if (car != null)
+            {
+                d.CarPosition = new SerializableVector3(car.transform.position);
+                d.CarYaw = car.transform.eulerAngles.y;
+            }
+            foreach (var v in travel.Visited) d.VisitedPlaces.Add((int)v);
+        }
+
+        void ApplyLocation(SaveData d)
+        {
+            var travel = FindAnyObjectByType<TravelService>();
+            if (travel == null) return;
+            if (!d.HasLocation)
+            {
+                // Saves from before M7: start the day at home.
+                travel.ResetVisited(TravelDestination.Home, TravelDestination.GroceryStore);
+                travel.MoveTo(TravelDestination.Home, wake: true, bringCar: true);
+                return;
+            }
+            if (CarController.Driven != null) CarController.Driven.Exit();
+            travel.RestoreVisited(d.VisitedPlaces);
+            travel.PlacePlayer(d.PlayerPosition.ToVector3(), Quaternion.Euler(0f, d.PlayerYaw, 0f));
+            if (travel.Car != null) travel.Car.Teleport(d.CarPosition.ToVector3(), Quaternion.Euler(0f, d.CarYaw, 0f));
         }
 
         /// <summary>Removes every stock box in the world (new game / before loading).</summary>

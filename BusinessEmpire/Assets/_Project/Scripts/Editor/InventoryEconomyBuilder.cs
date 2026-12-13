@@ -203,83 +203,11 @@ namespace BusinessEmpire.EditorTools
             pb.anchoredPosition = new Vector2(-115f, -55f);
             pb.sizeDelta = new Vector2(180f, 80f);
 
-            // Window
-            var window = new GameObject("Window", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-            window.SetParent(root.transform, false);
-            window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
-            window.sizeDelta = new Vector2(1100f, 860f);
-            var wImg = window.GetComponent<Image>();
-            wImg.sprite = sprite;
-            wImg.type = Image.Type.Sliced;
-            wImg.color = new Color(0.07f, 0.08f, 0.11f, 0.97f);
-
-            var title = MakeText(window, "Title", "Business Report", font, 38, Color.white, TextAnchor.MiddleLeft);
-            title.fontStyle = FontStyle.Bold;
-            TopStrip(title.rectTransform, 15f, 70f, 30f, 140f);
-
-            var close = MakeButton(window, "Close", "X", font, sprite, 36);
-            var cr = (RectTransform)close.transform;
-            cr.anchorMin = cr.anchorMax = new Vector2(1f, 1f);
-            cr.pivot = new Vector2(1f, 1f);
-            cr.anchoredPosition = new Vector2(-15f, -15f);
-            cr.sizeDelta = new Vector2(100f, 70f);
-            close.image.color = new Color(0.75f, 0.3f, 0.3f);
-
-            // Tabs
-            var tabs = new GameObject("Tabs", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
-            tabs.SetParent(window, false);
-            TopStrip(tabs, 95f, 70f, 20f, 20f);
-            var hl = tabs.GetComponent<HorizontalLayoutGroup>();
-            hl.spacing = 12f;
-            hl.childControlWidth = hl.childControlHeight = true;
-            hl.childForceExpandWidth = hl.childForceExpandHeight = true;
-            var reportTab = MakeButton(tabs, "ReportTab", "Report", font, sprite, 30);
-            var stockTab  = MakeButton(tabs, "StockTab", "Stock & Prices", font, sprite, 30);
-            var ordersTab = MakeButton(tabs, "OrdersTab", "Orders", font, sprite, 30);
-
-            // Scrollable content
-            var viewport = new GameObject("Scroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect)).GetComponent<RectTransform>();
-            viewport.SetParent(window, false);
-            viewport.anchorMin = Vector2.zero;
-            viewport.anchorMax = Vector2.one;
-            viewport.offsetMin = new Vector2(20f, 20f);
-            viewport.offsetMax = new Vector2(-20f, -180f);
-            viewport.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.03f);
-
-            var content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter)).GetComponent<RectTransform>();
-            content.SetParent(viewport, false);
-            content.anchorMin = new Vector2(0f, 1f);
-            content.anchorMax = new Vector2(1f, 1f);
-            content.pivot = new Vector2(0.5f, 1f);
-            content.offsetMin = content.offsetMax = Vector2.zero;
-            var vl = content.GetComponent<VerticalLayoutGroup>();
-            vl.padding = new RectOffset(14, 14, 10, 10);
-            vl.spacing = 6f;
-            vl.childControlWidth = vl.childControlHeight = true;
-            vl.childForceExpandWidth = true;
-            vl.childForceExpandHeight = false;
-            content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            var scroll = viewport.GetComponent<ScrollRect>();
-            scroll.content = content;
-            scroll.viewport = viewport;
-            scroll.horizontal = false;
-            scroll.vertical = true;
-            scroll.movementType = ScrollRect.MovementType.Clamped;
-            scroll.scrollSensitivity = 40f;
-
+            // Since M7 the phone (home screen, apps, Store Manager tabs) is built by PhoneUI in code.
             var ui = root.AddComponent<PhoneUI>();
-            SetSerialized(ui, "window", window.gameObject);
-            SetSerialized(ui, "windowRect", window);
-            SetSerialized(ui, "titleText", title);
-            SetSerialized(ui, "content", content);
-            SetSerialized(ui, "scroll", scroll);
-            SetSerialized(ui, "reportTab", reportTab);
-            SetSerialized(ui, "stockTab", stockTab);
-            SetSerialized(ui, "ordersTab", ordersTab);
-            SetSerialized(ui, "closeButton", close);
             SetSerialized(ui, "phoneButton", phoneButton);
-            window.gameObject.SetActive(false);
+            SetSerialized(ui, "roundedSprite", sprite);
+            SetSerialized(ui, "knobSprite", AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd"));
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PhonePath);
             Object.DestroyImmediate(root);

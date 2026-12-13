@@ -6,6 +6,7 @@ using BusinessEmpire.Missions;
 using BusinessEmpire.SaveSystem;
 using BusinessEmpire.Suppliers;
 using BusinessEmpire.UI;
+using BusinessEmpire.World;
 using UnityEngine;
 
 namespace BusinessEmpire.Core
@@ -31,6 +32,7 @@ namespace BusinessEmpire.Core
         CleanlinessManager cleanliness;
         SaveManager save;
         GameFlowHUD hud;
+        TravelService travel;
 
         void Start()
         {
@@ -45,6 +47,7 @@ namespace BusinessEmpire.Core
             cleanliness = FindAnyObjectByType<CleanlinessManager>();
             save = FindAnyObjectByType<SaveManager>();
             hud = FindAnyObjectByType<GameFlowHUD>();
+            travel = FindAnyObjectByType<TravelService>();
 
             if (clock != null) clock.DayFinished += OnDayFinished;
 
@@ -88,6 +91,12 @@ namespace BusinessEmpire.Core
             if (missions != null) missions.Clear();
             if (guide != null) guide.StartNew();
             clock.SetDay(1);
+            if (travel != null)
+            {
+                // Day 1 starts at home with your car in the garage; drive to the store.
+                travel.ResetVisited(TravelDestination.Home);
+                travel.MoveTo(TravelDestination.Home, wake: true, bringCar: true);
+            }
             Begin();
             Debug.Log($"[Game] New game: {Money.Format(startMoney)} (starter stock {Money.Format(starterCost)} + cash).");
         }
@@ -119,11 +128,26 @@ namespace BusinessEmpire.Core
         public void Sleep()
         {
             if (!clock.IsDayOver) return; // only after the day summary (stops a double tap skipping a day)
+            if (travel != null) travel.MoveTo(TravelDestination.Home, wake: true, bringCar: false); // wake up next to the bed
             clock.StartNextDay();
             inventory.ResetDailyCounters();
             if (missions != null && guide != null && guide.IsDone) missions.GenerateForDay(clock.Day);
             if (hud != null) hud.HideDaySummary();
             if (save != null) save.Save();
+        }
+
+        /// <summary>Day summary "Sleep": go straight home (car too) and sleep.</summary>
+        public void SleepAtHome()
+        {
+            if (!clock.IsDayOver) return;
+            if (travel != null) travel.MoveTo(TravelDestination.Home, wake: true, bringCar: true);
+            Sleep();
+        }
+
+        /// <summary>Day summary "Drive home": close the summary; sleep in your bed at home.</summary>
+        public void DriveHomeYourself()
+        {
+            if (hud != null) hud.HideDaySummary();
         }
 
         /// <summary>Manual save (phone).</summary>

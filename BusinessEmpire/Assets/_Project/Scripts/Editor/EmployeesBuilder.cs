@@ -176,22 +176,8 @@ namespace BusinessEmpire.EditorTools
             SetSerializedEnum(sp, "type", (int)StorePointType.AssistantPost);
         }
 
-        static void AddStaffTabToPhone()
-        {
-            var root = PrefabUtility.LoadPrefabContents(PhonePath);
-            if (root == null) return;
-            var ui = root.GetComponent<PhoneUI>();
-            var tabs = root.transform.Find("Window/Tabs");
-            if (ui != null && tabs != null && tabs.Find("StaffTab") == null)
-            {
-                var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                var sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
-                var staffTab = InventoryEconomyBuilder.MakeButton(tabs, "StaffTab", "Staff", font, sprite, 30);
-                SetSerialized(ui, "staffTab", staffTab);
-                PrefabUtility.SaveAsPrefabAsset(root, PhonePath);
-            }
-            PrefabUtility.UnloadPrefabContents(root);
-        }
+        /// <summary>Since M7 the phone builds its own Store Manager tabs (Staff included) in code.</summary>
+        static void AddStaffTabToPhone() { }
 
         static void EnsureFolder(string path)
         {

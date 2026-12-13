@@ -149,25 +149,25 @@ namespace BusinessEmpire.Missions
                 switch (Step)
                 {
                     case GuideStep.OrderStarterStock:
-                        return "Phone > Orders > \"Order 1 case of everything\". Spend your starting money on stock.";
+                        return "Phone > Store Manager > Orders > \"Order 1 case of everything\". You can order from home - then drive to your store.";
                     case GuideStep.WaitForTruck:
-                        return "The supplier truck is on its way to the back alley (behind the store).";
+                        return "Drive to your store (walk to your car and press Drive). The supplier truck is coming to the back alley.";
                     case GuideStep.UnloadTruck:
                         return $"Carry the boxes from the truck into the storage room. {DeliveryTruck.BoxesOnBoard()} left on the truck.";
                     case GuideStep.StockShelves:
                         return $"Carry boxes to the matching shelves and press Restock. Shelves {Percent(inventory?.TotalShelfFill ?? 0f)} full (goal {Percent(stockedShelfFill)}).";
                     case GuideStep.OpenStore:
-                        return "Press \"Open the store\" at the top of the screen. Then run the till yourself.";
+                        return "At the store, press \"Open the store\" at the top of the screen. Then run the till yourself.";
                     case GuideStep.SellHalf:
                         return $"Serve customers at the till until about half the stock is sold. Shelves {Percent(inventory?.TotalShelfFill ?? 0f)} full.";
                     case GuideStep.Reorder:
-                        return "Stock is running low - order more on Phone > Orders.";
+                        return "Stock is running low - order more on Phone > Store Manager > Orders.";
                     case GuideStep.HireCashier:
-                        return "Phone > Staff: hire a cashier to run the till (one-time hiring fee + daily salary).";
+                        return "Phone > Store Manager > Staff: hire a cashier to run the till (one-time hiring fee + daily salary).";
                     case GuideStep.HireAssistant:
-                        return "Phone > Staff: hire a customer assistant to help shoppers find products.";
+                        return "Phone > Store Manager > Staff: hire a customer assistant to help shoppers find products.";
                     case GuideStep.HireLoader:
-                        return "Phone > Staff: hire a loader to unload delivery trucks for you.";
+                        return "Phone > Store Manager > Staff: hire a loader to unload delivery trucks for you.";
                     default:
                         return "Daily missions start tomorrow. More jobs unlock on day 2 and 3.";
                 }
