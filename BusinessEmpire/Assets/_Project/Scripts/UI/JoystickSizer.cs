@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Unity.Scripting.LifecycleManagement;
 
 namespace BusinessEmpire.UI
 {
@@ -7,7 +8,8 @@ namespace BusinessEmpire.UI
     /// Scales the on-screen joystick by the player's saved preference.
     /// The future Settings screen only needs to call JoystickSizer.SetScale(value).
     /// </summary>
-    public class JoystickSizer : MonoBehaviour
+    [AutoStaticsCleanup]
+    public partial class JoystickSizer : MonoBehaviour
     {
         public const string PrefsKey = "Settings.JoystickScale";
         public const float DefaultScale = 1f;
