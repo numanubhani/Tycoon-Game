@@ -15,6 +15,11 @@ namespace BusinessEmpire.Suppliers
     public class SupplierOrderService : MonoBehaviour
     {
         [SerializeField] StockBox stockBoxPrefab;
+        [SerializeField] DeliveryTruck truckPrefab;
+        [Tooltip("Where the truck parks (behind the store) and where it comes from / leaves to.")]
+        [SerializeField] Vector3 truckParkPosition = new Vector3(6.4f, 0f, 21.6f);
+        [SerializeField] Vector3 truckEntryPosition = new Vector3(18f, 0f, 21.6f);
+        [Tooltip("Delivery time in seconds (= in-game minutes at normal clock speed).")]
         [SerializeField] float deliverySeconds = 30f;
         [Tooltip("Boxes per row when unloading at the drop-off point.")]
         [SerializeField] int boxesPerRow = 4;
@@ -24,6 +29,7 @@ namespace BusinessEmpire.Suppliers
         readonly List<PendingDelivery> pending = new List<PendingDelivery>();
         BusinessAccount account;
         Transform dropOff;
+        DeliveryTruck truck;
         int unloadIndex;
 
         public IReadOnlyList<PendingDelivery> Pending => pending;
@@ -31,6 +37,11 @@ namespace BusinessEmpire.Suppliers
 
         public event Action Changed;
         public event Action<PendingDelivery> Delivered;
+
+        /// <summary>Raised when an order is paid (true = the starter order of one case of everything).</summary>
+        public event Action<bool> Ordered;
+
+        public DeliveryTruck ActiveTruck => truck;
 
         void Start()
         {
@@ -61,23 +72,81 @@ namespace BusinessEmpire.Suppliers
                 return false;
 
             pending.Add(new PendingDelivery { Product = product, Cases = cases, SecondsLeft = deliverySeconds });
+            Ordered?.Invoke(false);
             Changed?.Invoke();
             return true;
         }
 
-        void Unload(PendingDelivery delivery)
+        /// <summary>Cost of one case of every product in the catalog.</summary>
+        public long OneOfEverythingCostCents(ProductCatalog catalog)
         {
-            if (stockBoxPrefab == null || dropOff == null) return;
-            for (int i = 0; i < delivery.Cases; i++)
-            {
-                var box = Instantiate(stockBoxPrefab, NextUnloadPosition(), dropOff.rotation, transform);
-                box.name = $"StockBox_{delivery.Product.ProductId}";
-                box.Setup(delivery.Product, delivery.Product.UnitsPerCase);
-            }
+            long sum = 0;
+            foreach (var p in catalog.Products) if (p != null) sum += p.CaseCostCents;
+            return sum;
         }
 
-        /// <summary>Lays boxes out in a small grid beside the drop-off point, stacking when the floor spot is taken.</summary>
-        Vector3 NextUnloadPosition()
+        /// <summary>Orders one case of every product as a single payment (the starter stock).</summary>
+        public bool TryOrderOneOfEverything(ProductCatalog catalog)
+        {
+            if (catalog == null || account == null) return false;
+            long cost = OneOfEverythingCostCents(catalog);
+            if (!account.TryPay(cost, ExpenseCategory.StockPurchase, $"Stock order: 1 case of every product ({catalog.Products.Count} cases)"))
+                return false;
+            foreach (var p in catalog.Products)
+                if (p != null) pending.Add(new PendingDelivery { Product = p, Cases = 1, SecondsLeft = deliverySeconds });
+            Ordered?.Invoke(true);
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>Restores deliveries on the way (from a save).</summary>
+        public void RestorePending(PendingDelivery delivery)
+        {
+            pending.Add(delivery);
+            Changed?.Invoke();
+        }
+
+        /// <summary>Creates a stock box (deliveries and loading saves).</summary>
+        public StockBox SpawnBox(ProductDefinition product, int units, Vector3 position, Quaternion rotation, bool onTruck)
+        {
+            var box = Instantiate(stockBoxPrefab, position, rotation, transform);
+            box.name = $"StockBox_{product.ProductId}";
+            box.Setup(product, units);
+            box.OnTruck = onTruck;
+            return box;
+        }
+
+        /// <summary>Makes sure a truck is parked (for boxes loaded from a save that were still on it).</summary>
+        public void EnsureParkedTruck()
+        {
+            if (truckPrefab == null || truck != null) return;
+            truck = Instantiate(truckPrefab, truckParkPosition, Quaternion.identity);
+            truck.ParkImmediately(this, truckParkPosition, truckEntryPosition);
+        }
+
+        void Unload(PendingDelivery delivery)
+        {
+            if (stockBoxPrefab == null) return;
+
+            // With a truck: the cases arrive on the truck bed and must be carried in.
+            if (truckPrefab != null)
+            {
+                if (truck == null || truck.IsLeaving)
+                {
+                    truck = Instantiate(truckPrefab, truckEntryPosition, Quaternion.identity);
+                    truck.Arrive(this, truckEntryPosition, truckParkPosition);
+                }
+                for (int i = 0; i < delivery.Cases; i++) truck.Load(delivery.Product, delivery.Product.UnitsPerCase);
+                return;
+            }
+
+            if (dropOff == null) return;
+            for (int i = 0; i < delivery.Cases; i++)
+                SpawnBox(delivery.Product, delivery.Product.UnitsPerCase, NextStoragePosition(), dropOff.rotation, onTruck: false);
+        }
+
+        /// <summary>Next free spot in the storage room: a small grid beside the drop-off point, stacking when taken.</summary>
+        public Vector3 NextStoragePosition()
         {
             int floorSlots = boxesPerRow * 2;
             int slot = unloadIndex % floorSlots;
@@ -90,7 +159,9 @@ namespace BusinessEmpire.Suppliers
                         + back * (slot / boxesPerRow) * boxSpacing;
 
             // Stack on top of whatever is already there
-            if (Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out RaycastHit hit, 4f, ~0, QueryTriggerInteraction.Ignore))
+            int playerLayer = LayerMask.NameToLayer("Player");
+            int mask = playerLayer >= 0 ? ~(1 << playerLayer) : ~0;
+            if (Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out RaycastHit hit, 4f, mask, QueryTriggerInteraction.Ignore))
                 p.y = hit.point.y;
             else
                 p.y += layer * 0.32f;

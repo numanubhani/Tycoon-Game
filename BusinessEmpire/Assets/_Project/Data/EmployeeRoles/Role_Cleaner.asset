@@ -15,6 +15,7 @@ MonoBehaviour:
   role: 3
   displayName: Cleaner
   description: Cleans spills; a clean store attracts more customers.
-  baseDailySalaryCents: 2200
+  baseDailySalaryCents: 1200
+  hiringFeeCents: 600
   maxPerStore: 2
   uniformColor: {r: 0.45, g: 0.75, b: 0.95, a: 1}

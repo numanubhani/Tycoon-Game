@@ -15,6 +15,7 @@ MonoBehaviour:
   role: 2
   displayName: Customer Assistant
   description: Tells customers where to find products.
-  baseDailySalaryCents: 2600
+  baseDailySalaryCents: 1500
+  hiringFeeCents: 800
   maxPerStore: 1
   uniformColor: {r: 0.75, g: 0.85, b: 0.25, a: 1}

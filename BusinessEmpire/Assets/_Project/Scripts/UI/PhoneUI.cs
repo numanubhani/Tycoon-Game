@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BusinessEmpire.Business;
+using BusinessEmpire.Core;
 using BusinessEmpire.Economy;
 using BusinessEmpire.Employees;
 using BusinessEmpire.Inventory;
@@ -36,7 +37,8 @@ namespace BusinessEmpire.UI
         readonly List<(Text text, Func<string> value)> liveTexts = new List<(Text, Func<string>)>();
         Font font;
         BusinessAccount account;
-        BusinessDay businessDay;
+        GameClock clock;
+        DayFlowController flow;
         StoreInventory inventory;
         SupplierOrderService supplier;
         StaffRoster roster;
@@ -52,7 +54,8 @@ namespace BusinessEmpire.UI
         {
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             account = FindAnyObjectByType<BusinessAccount>();
-            businessDay = FindAnyObjectByType<BusinessDay>();
+            clock = FindAnyObjectByType<GameClock>();
+            flow = FindAnyObjectByType<DayFlowController>();
             inventory = FindAnyObjectByType<StoreInventory>();
             supplier = FindAnyObjectByType<SupplierOrderService>();
             roster = FindAnyObjectByType<StaffRoster>();
@@ -143,8 +146,8 @@ namespace BusinessEmpire.UI
         {
             if (account == null) { Heading("No business account found."); return; }
 
-            Heading(() => businessDay != null
-                ? $"Today - Day {account.Day}   (day ends in {FormatTime(businessDay.SecondsLeft)})"
+            Heading(() => clock != null
+                ? $"Today - Day {account.Day}   {clock.TimeText}   {(clock.IsStoreOpen ? "open until 21:00" : "closed")}"
                 : $"Today - Day {account.Day}");
 
             ReportLine("Sales", () => account.Today.SalesCount.ToString());
@@ -156,6 +159,8 @@ namespace BusinessEmpire.UI
             ReportLine("Rent", () => "- " + Money.Format(account.Today.RentCents) + RentHint());
             ReportLine("Electricity", () => "- " + Money.Format(account.Today.ElectricityCents) + ElectricityHint());
             ReportLine("Salaries", () => "- " + Money.Format(account.Today.SalariesCents) + SalaryHint());
+            ReportLine("Hiring fees", () => "- " + Money.Format(account.Today.HiringFeesCents));
+            ReportLine("Mission rewards", () => "+ " + Money.Format(account.Today.OtherIncomeCents));
             ReportLine("Net profit", () => Money.Format(account.Today.NetProfitCents), bold: true,
                 color: () => account.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
             ReportLine("Stock purchased (cash spent)", () => Money.Format(account.Today.StockPurchasesCents));
@@ -168,8 +173,11 @@ namespace BusinessEmpire.UI
             if (roster != null)
                 ReportLine("Staff", () => $"{roster.Staff.Count} employees  ·  {Money.Format(roster.TotalDailySalariesCents)}/day");
 
-            if (businessDay != null)
-                ButtonRow("End day now (charge rent & file report)", 520f, () => businessDay.EndDay());
+            if (clock != null)
+                ButtonRow("Close the store early", 420f, () => clock.CloseStore());
+            if (flow != null)
+                ButtonRow("Save game", 300f, () => { feedback = flow.SaveNow() ? "Game saved." : "Could not save."; Rebuild(); });
+            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
 
             if (account.PastDays.Count > 0)
             {
@@ -184,11 +192,12 @@ namespace BusinessEmpire.UI
             }
         }
 
-        string RentHint() => businessDay != null && account.Today.RentCents == 0 ? $"  (charged at day end: {Money.Format(businessDay.RentPerDayCents)})" : string.Empty;
+        BusinessDay Bookkeeping => account != null ? account.GetComponent<BusinessDay>() : null;
+        string RentHint() => Bookkeeping != null && account.Today.RentCents == 0 ? $"  (charged at day end: {Money.Format(Bookkeeping.RentPerDayCents)})" : string.Empty;
         string SalaryHint() => roster != null && account.Today.SalariesCents == 0 && roster.TotalDailySalariesCents > 0
             ? $"  (day end: {Money.Format(roster.TotalDailySalariesCents)})" : string.Empty;
 
-        string ElectricityHint() => businessDay != null && account.Today.ElectricityCents == 0 ? $"  (day end: {Money.Format(businessDay.ElectricityPerDayCents)})" : string.Empty;
+        string ElectricityHint() => Bookkeeping != null && account.Today.ElectricityCents == 0 ? $"  (day end: {Money.Format(Bookkeeping.ElectricityPerDayCents)})" : string.Empty;
 
         // ---------------- Stock & prices ----------------
 
@@ -219,6 +228,15 @@ namespace BusinessEmpire.UI
 
             Heading(() => $"Balance {Money.Format(account != null ? account.BalanceCents : 0)}   ·   delivery to the storage room in about {supplier.DeliverySeconds:0} s");
             if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+
+            long everything = supplier.OneOfEverythingCostCents(inventory.Catalog);
+            ButtonRow($"Order 1 case of everything  ({Money.Format(everything)})", 620f, () =>
+            {
+                feedback = supplier.TryOrderOneOfEverything(inventory.Catalog)
+                    ? $"Ordered 1 case of every product for {Money.Format(everything)}. The truck is on its way."
+                    : $"Not enough money ({Money.Format(everything)} needed).";
+                Rebuild();
+            });
 
             if (supplier.Pending.Count > 0)
             {
@@ -282,13 +300,14 @@ namespace BusinessEmpire.UI
                 AddText(row, $"{c.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
                 AddText(row, $"{Stars(c.Efficiency)} / {Stars(c.CustomerService)} / {Stars(c.Reliability)}   {c.ExperienceYears} yrs", 24,
                     new Color(0.85f, 0.88f, 0.92f), flexible: true);
-                AddText(row, $"{Money.Format(c.DailySalaryCents)}/day", 26, Color.white, width: 170f);
+                AddText(row, $"{Money.Format(c.DailySalaryCents)}/day\nfee {Money.Format(role.HiringFeeCents)}", 22, Color.white, width: 170f);
+                bool locked = !roster.IsRoleUnlocked(c.Role);
                 bool full = roster.CountOf(c.Role) >= role.MaxPerStore;
-                AddButton(row, full ? "Full" : "Hire", 110f, () =>
+                AddButton(row, locked ? "Locked" : full ? "Full" : "Hire", 120f, () =>
                 {
                     feedback = roster.Hire(c)
-                        ? $"Hired {c.Name} as {role.DisplayName}. They are on their way in."
-                        : $"You already have the maximum {role.DisplayName}s ({role.MaxPerStore}).";
+                        ? $"Hired {c.Name} as {role.DisplayName} (fee {Money.Format(role.HiringFeeCents)}). They are on their way in."
+                        : roster.LastHireError;
                     Rebuild();
                 });
             }

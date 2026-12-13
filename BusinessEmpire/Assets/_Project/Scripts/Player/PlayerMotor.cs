@@ -9,7 +9,7 @@ namespace BusinessEmpire.Player
     [RequireComponent(typeof(CharacterController))]
     public class PlayerMotor : MonoBehaviour
     {
-        [SerializeField] float moveSpeed = 4f;      // m/s, brisk walk
+        [SerializeField] float moveSpeed = 3.6f;    // m/s, relaxed walk
         [SerializeField] float turnSpeed = 720f;    // deg/s
         [SerializeField] float gravity = -20f;      // m/s^2
         [SerializeField] Transform cameraTransform;

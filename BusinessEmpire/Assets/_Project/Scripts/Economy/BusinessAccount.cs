@@ -72,10 +72,40 @@ namespace BusinessEmpire.Economy
                 case ExpenseCategory.Electricity:   Today.ElectricityCents += amountCents; break;
                 case ExpenseCategory.Salaries:      Today.SalariesCents += amountCents; break;
                 case ExpenseCategory.StockPurchase: Today.StockPurchasesCents += amountCents; break;
+                case ExpenseCategory.HiringFees:    Today.HiringFeesCents += amountCents; break;
                 default:                            Today.OtherExpensesCents += amountCents; break;
             }
             Changed?.Invoke();
             return true;
+        }
+
+        /// <summary>Money in that is not a sale, e.g. a mission reward.</summary>
+        public void RecordOtherIncome(long amountCents, string description)
+        {
+            if (amountCents <= 0) return;
+            transactions.Add(Transaction.IncomeOf(amountCents, description, Day, Time.time));
+            BalanceCents += amountCents;
+            Today.OtherIncomeCents += amountCents;
+            Changed?.Invoke();
+        }
+
+        /// <summary>Restores the account from a save (saves are made in the morning).</summary>
+        public void Restore(long balanceCents, int day, List<DailyReport> history, DailyReport today = null)
+        {
+            BalanceCents = balanceCents;
+            Day = Mathf.Max(1, day);
+            pastDays.Clear();
+            if (history != null) pastDays.AddRange(history);
+            transactions.Clear();
+            Today = today != null ? today.Clone() : new DailyReport { Day = Day };
+            Today.Day = Day;
+            Changed?.Invoke();
+        }
+
+        /// <summary>Sets the opening balance for a new game.</summary>
+        public void StartNew(long balanceCents)
+        {
+            Restore(balanceCents, 1, null);
         }
 
         /// <summary>A customer wanted a product that was sold out.</summary>

@@ -2133,7 +2133,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f6173dc90722bec4bb7b5f0eb34a224b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BusinessEmpire.Player.PlayerMotor
-  moveSpeed: 4
+  moveSpeed: 3.6
   turnSpeed: 720
   gravity: -20
   cameraTransform: {fileID: 1752421081}

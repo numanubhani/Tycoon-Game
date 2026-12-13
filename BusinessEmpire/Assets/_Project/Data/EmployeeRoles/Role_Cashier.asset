@@ -15,6 +15,7 @@ MonoBehaviour:
   role: 0
   displayName: Cashier
   description: 'Works the till: scans items and takes cash, card and phone payments.'
-  baseDailySalaryCents: 3000
+  baseDailySalaryCents: 1800
+  hiringFeeCents: 1000
   maxPerStore: 1
   uniformColor: {r: 0.2, g: 0.75, b: 0.7, a: 1}

@@ -11,6 +11,8 @@ namespace BusinessEmpire.Employees
         [TextArea] [SerializeField] string description;
         [Tooltip("Average daily salary in cents; candidates ask more or less depending on skill.")]
         [SerializeField] long baseDailySalaryCents = 3000;
+        [Tooltip("One-time fee paid when hiring (agency / paperwork), in cents.")]
+        [SerializeField] long hiringFeeCents = 1000;
         [SerializeField] int maxPerStore = 1;
         [SerializeField] Color uniformColor = Color.white;
 
@@ -18,6 +20,7 @@ namespace BusinessEmpire.Employees
         public string DisplayName => displayName;
         public string Description => description;
         public long BaseDailySalaryCents => baseDailySalaryCents;
+        public long HiringFeeCents => hiringFeeCents;
         public int MaxPerStore => maxPerStore;
         public Color UniformColor => uniformColor;
     }

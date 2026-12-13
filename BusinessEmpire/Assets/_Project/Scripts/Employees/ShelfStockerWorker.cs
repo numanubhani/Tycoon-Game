@@ -102,7 +102,7 @@ namespace BusinessEmpire.Employees
             StockBox bestBox = null;
             foreach (var candidate in StockBox.All)
             {
-                if (candidate.IsHeld || candidate.ReservedBy != null || candidate.Product == null || candidate.Units <= 0) continue;
+                if (candidate.IsHeld || candidate.OnTruck || candidate.ReservedBy != null || candidate.Product == null || candidate.Units <= 0) continue;
                 var p = candidate.Product;
                 float fill = (float)inventory.GetShelfStock(p) / Mathf.Max(1, p.ShelfCapacity);
                 if (fill < bestFill) { bestFill = fill; bestBox = candidate; }

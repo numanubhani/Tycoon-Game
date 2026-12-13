@@ -37,13 +37,15 @@ namespace BusinessEmpire.EditorTools
             var store = Object.FindAnyObjectByType<Store>();
             if (store == null) { Debug.LogError("[M5] Open the grocery store scene first."); return; }
 
+            // Salaries and one-time hiring fees (cents) - sized for a small starting store
             var roles = new[]
             {
-                Role(EmployeeRole.Cashier, "Cashier", "Works the till: scans items and takes cash, card and phone payments.", 3000, 1, new Color(0.2f, 0.75f, 0.7f)),
-                Role(EmployeeRole.ShelfStocker, "Shelf Stocker", "Carries stock boxes from storage and refills empty shelves.", 2800, 2, new Color(0.95f, 0.55f, 0.2f)),
-                Role(EmployeeRole.CustomerAssistant, "Customer Assistant", "Tells customers where to find products.", 2600, 1, new Color(0.75f, 0.85f, 0.25f)),
-                Role(EmployeeRole.Cleaner, "Cleaner", "Cleans spills; a clean store attracts more customers.", 2200, 2, new Color(0.45f, 0.75f, 0.95f)),
-                Role(EmployeeRole.StoreManager, "Store Manager", "Works from the office and reorders stock that runs low.", 5000, 1, new Color(0.3f, 0.35f, 0.7f)),
+                Role(EmployeeRole.Cashier, "Cashier", "Works the till: scans items and takes cash, card and phone payments.", 1800, 1000, 1, new Color(0.2f, 0.75f, 0.7f)),
+                Role(EmployeeRole.CustomerAssistant, "Customer Assistant", "Tells customers where to find products.", 1500, 800, 1, new Color(0.75f, 0.85f, 0.25f)),
+                Role(EmployeeRole.Loader, "Loader", "Unloads the supplier truck and stacks the cases in the storage room.", 1400, 800, 1, new Color(0.6f, 0.45f, 0.3f)),
+                Role(EmployeeRole.ShelfStocker, "Shelf Stocker", "Carries stock boxes from storage and refills empty shelves.", 1500, 800, 2, new Color(0.95f, 0.55f, 0.2f)),
+                Role(EmployeeRole.Cleaner, "Cleaner", "Cleans spills; a clean store attracts more customers.", 1200, 600, 2, new Color(0.45f, 0.75f, 0.95f)),
+                Role(EmployeeRole.StoreManager, "Store Manager", "Works from the office and reorders stock that runs low.", 3000, 2000, 1, new Color(0.3f, 0.35f, 0.7f)),
             };
 
             var employeePrefab = CreateEmployeePrefab();
@@ -69,7 +71,7 @@ namespace BusinessEmpire.EditorTools
             Debug.Log("[M5] Employees, cleanliness and Staff app set up.");
         }
 
-        static EmployeeRoleDefinition Role(EmployeeRole role, string name, string description, long salaryCents, int max, Color color)
+        static EmployeeRoleDefinition Role(EmployeeRole role, string name, string description, long salaryCents, long hiringFeeCents, int max, Color color)
         {
             EnsureFolder(RoleDir);
             string path = $"{RoleDir}/Role_{role}.asset";
@@ -84,6 +86,7 @@ namespace BusinessEmpire.EditorTools
             so.FindProperty("displayName").stringValue = name;
             so.FindProperty("description").stringValue = description;
             so.FindProperty("baseDailySalaryCents").longValue = salaryCents;
+            so.FindProperty("hiringFeeCents").longValue = hiringFeeCents;
             so.FindProperty("maxPerStore").intValue = max;
             so.FindProperty("uniformColor").colorValue = color;
             so.ApplyModifiedPropertiesWithoutUndo();

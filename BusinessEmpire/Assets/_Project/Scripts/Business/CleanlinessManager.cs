@@ -40,6 +40,25 @@ namespace BusinessEmpire.Business
             Changed?.Invoke();
         }
 
+        /// <summary>Removes every spill (new game / before loading a save).</summary>
+        public void ClearAll()
+        {
+            foreach (var s in spots) if (s != null) Destroy(s.gameObject);
+            spots.Clear();
+            Changed?.Invoke();
+        }
+
+        /// <summary>Puts a spill exactly here (loading a save).</summary>
+        public void SpawnAt(Vector3 position)
+        {
+            if (dirtPrefab == null) return;
+            var spot = Instantiate(dirtPrefab, position, Quaternion.identity, transform);
+            spot.name = "DirtSpot";
+            spot.Init(this);
+            spots.Add(spot);
+            Changed?.Invoke();
+        }
+
         public void Remove(DirtSpot spot)
         {
             if (spots.Remove(spot)) Changed?.Invoke();

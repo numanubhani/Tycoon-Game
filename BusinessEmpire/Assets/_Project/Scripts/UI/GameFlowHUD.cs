@@ -1,0 +1,158 @@
+using System.Text;
+using BusinessEmpire.Core;
+using BusinessEmpire.Economy;
+using BusinessEmpire.Missions;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BusinessEmpire.UI
+{
+    /// <summary>
+    /// Day-loop HUD: clock + store status, the guide / mission panel, the "Open the store"
+    /// button, the end-of-day summary with Sleep, and the Continue / New Game start menu.
+    /// </summary>
+    public class GameFlowHUD : MonoBehaviour
+    {
+        [Header("Always on")]
+        [SerializeField] Text clockText;
+        [SerializeField] Text missionTitle;
+        [SerializeField] Text missionBody;
+        [SerializeField] Button openButton;
+
+        [Header("Day summary")]
+        [SerializeField] GameObject summaryPanel;
+        [SerializeField] Text summaryText;
+        [SerializeField] Button sleepButton;
+
+        [Header("Start menu")]
+        [SerializeField] GameObject startMenu;
+        [SerializeField] Button continueButton;
+        [SerializeField] Text continueLabel;
+        [SerializeField] Button newGameButton;
+        [SerializeField] Text newGameLabel;
+
+        GameClock clock;
+        GuideManager guide;
+        MissionManager missions;
+        DayFlowController flow;
+        bool confirmNewGame;
+        bool hasSave;
+        float refreshTimer;
+
+        void Awake()
+        {
+            clock = FindAnyObjectByType<GameClock>();
+            guide = FindAnyObjectByType<GuideManager>();
+            missions = FindAnyObjectByType<MissionManager>();
+            flow = FindAnyObjectByType<DayFlowController>();
+
+            openButton.onClick.AddListener(() => clock?.OpenStore());
+            sleepButton.onClick.AddListener(() => flow?.Sleep());
+            continueButton.onClick.AddListener(() => flow?.Continue());
+            newGameButton.onClick.AddListener(OnNewGame);
+            summaryPanel.SetActive(false);
+        }
+
+        void Update()
+        {
+            refreshTimer -= Time.unscaledDeltaTime;
+            if (refreshTimer > 0f) return;
+            refreshTimer = 0.25f;
+            RefreshClock();
+            RefreshMissions();
+        }
+
+        void RefreshClock()
+        {
+            if (clock == null) return;
+            string status = clock.IsStoreOpen ? "<color=#7CFC7C>OPEN</color>"
+                          : clock.HasOpenedToday ? "<color=#FF9A6A>CLOSED - last customers</color>"
+                          : "<color=#FFD27A>CLOSED</color>";
+            clockText.text = $"Day {clock.Day}   {clock.TimeText}   {status}";
+
+            bool guideAllowsOpening = guide == null || guide.Step >= GuideStep.OpenStore;
+            openButton.gameObject.SetActive(clock.CanOpen && guideAllowsOpening && !summaryPanel.activeSelf && !startMenu.activeSelf);
+        }
+
+        void RefreshMissions()
+        {
+            if (guide != null && !guide.IsDone)
+            {
+                missionTitle.text = $"First day  {(int)guide.Step + 1}/{(int)GuideStep.Done}:  {guide.Title}";
+                missionBody.text = guide.Hint;
+                return;
+            }
+            missionTitle.text = "Today's missions";
+            if (missions == null || missions.Missions.Count == 0)
+            {
+                missionBody.text = guide != null && guide.IsDone && clock != null && clock.Day == 1
+                    ? "Great first day! Daily missions start tomorrow."
+                    : "No missions today.";
+                return;
+            }
+            var sb = new StringBuilder();
+            foreach (var m in missions.Missions)
+            {
+                string colour = m.Completed ? "#7CFC7C" : m.Failed ? "#FF8080" : "#FFFFFF";
+                sb.Append($"<color={colour}>- {MissionManager.Describe(m)}</color>\n");
+            }
+            missionBody.text = sb.ToString();
+        }
+
+        // ---------------- day summary ----------------
+
+        public void ShowDaySummary(DailyReport r, MissionManager dayMissions)
+        {
+            var sb = new StringBuilder();
+            sb.Append($"<size=44><b>Day {r.Day} closed</b></size>\n\n");
+            sb.Append($"Customers served   {r.SalesCount}      Missed sales   {r.MissedSales}\n");
+            sb.Append($"Revenue   {Money.Format(r.RevenueCents)}   (cash {Money.Format(r.CashCents)} · card {Money.Format(r.CardCents)} · NFC {Money.Format(r.NfcCents)})\n");
+            sb.Append($"Cost of goods   -{Money.Format(r.CostOfGoodsCents)}\n");
+            sb.Append($"Gross profit   {Money.Format(r.GrossProfitCents)}\n");
+            if (r.OtherIncomeCents > 0) sb.Append($"Mission rewards   +{Money.Format(r.OtherIncomeCents)}\n");
+            sb.Append($"Rent -{Money.Format(r.RentCents)}   Electricity -{Money.Format(r.ElectricityCents)}   Salaries -{Money.Format(r.SalariesCents)}");
+            if (r.HiringFeesCents > 0) sb.Append($"   Hiring fees -{Money.Format(r.HiringFeesCents)}");
+            sb.Append('\n');
+            string colour = r.NetProfitCents >= 0 ? "#7CFC7C" : "#FF8080";
+            sb.Append($"\n<size=40><b>Net profit   <color={colour}>{Money.Format(r.NetProfitCents)}</color></b></size>\n");
+            sb.Append($"Stock bought today   {Money.Format(r.StockPurchasesCents)}\n");
+            sb.Append($"Balance   <b>{Money.Format(r.ClosingBalanceCents)}</b>\n");
+
+            if (dayMissions != null && dayMissions.Missions.Count > 0)
+            {
+                sb.Append("\n<b>Missions</b>\n");
+                foreach (var m in dayMissions.Missions)
+                    sb.Append(m.Completed ? $"<color=#7CFC7C>Done</color>  {m.Title}  +{Money.Format(m.RewardCents)}\n" : $"<color=#FF8080>Missed</color>  {m.Title}\n");
+            }
+            summaryText.text = sb.ToString();
+            summaryPanel.SetActive(true);
+        }
+
+        public void HideDaySummary() => summaryPanel.SetActive(false);
+
+        // ---------------- start menu ----------------
+
+        public void ShowStartMenu(bool saveExists, int savedDay)
+        {
+            hasSave = saveExists;
+            confirmNewGame = false;
+            continueButton.gameObject.SetActive(saveExists);
+            continueLabel.text = $"Continue  (Day {savedDay})";
+            newGameLabel.text = "New Game";
+            startMenu.SetActive(true);
+        }
+
+        public void HideStartMenu() => startMenu.SetActive(false);
+
+        void OnNewGame()
+        {
+            if (hasSave && !confirmNewGame)
+            {
+                confirmNewGame = true;
+                newGameLabel.text = "Tap again: erase save and start over";
+                return;
+            }
+            flow?.NewGame();
+        }
+    }
+}

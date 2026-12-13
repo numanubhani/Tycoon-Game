@@ -33,6 +33,17 @@ namespace BusinessEmpire.Employees
         public IReadOnlyList<EmployeeRoleDefinition> Roles => roles;
         public BusinessAccount Account => account;
 
+        /// <summary>Set by the progression system: is this job unlocked yet? (default: yes)</summary>
+        public Func<EmployeeRole, bool> IsRoleUnlocked = _ => true;
+
+        /// <summary>Set by the progression system: why a job is still locked ("Unlocks on day 2").</summary>
+        public Func<EmployeeRole, string> LockedReason = _ => "Locked";
+
+        /// <summary>Why the last Hire() failed.</summary>
+        public string LastHireError { get; private set; }
+
+        public int NextId => nextId;
+
         /// <summary>Raised when staff, candidates or notes change.</summary>
         public event Action Changed;
 
@@ -69,7 +80,9 @@ namespace BusinessEmpire.Employees
         public bool CanHire(EmployeeRecord candidate)
         {
             var def = RoleDef(candidate.Role);
-            return def != null && CountOf(candidate.Role) < def.MaxPerStore && candidates.Contains(candidate);
+            return def != null && candidates.Contains(candidate) && IsRoleUnlocked(candidate.Role)
+                   && CountOf(candidate.Role) < def.MaxPerStore
+                   && account != null && account.CanAfford(def.HiringFeeCents);
         }
 
         public long TotalDailySalariesCents
@@ -93,13 +106,38 @@ namespace BusinessEmpire.Employees
 
         public bool Hire(EmployeeRecord candidate)
         {
-            if (!CanHire(candidate)) return false;
+            var def = RoleDef(candidate.Role);
+            if (def == null || !candidates.Contains(candidate)) { LastHireError = "That candidate is no longer available."; return false; }
+            if (!IsRoleUnlocked(candidate.Role)) { LastHireError = $"{def.DisplayName}: {LockedReason(candidate.Role)}"; return false; }
+            if (CountOf(candidate.Role) >= def.MaxPerStore) { LastHireError = $"You already have the maximum {def.DisplayName}s ({def.MaxPerStore})."; return false; }
+            if (account == null || !account.TryPay(def.HiringFeeCents, ExpenseCategory.HiringFees, $"Hiring fee: {candidate.Name} ({def.DisplayName})"))
+            {
+                LastHireError = $"Not enough money for the {Money.Format(def.HiringFeeCents)} hiring fee.";
+                return false;
+            }
+
             candidates.Remove(candidate);
             staff.Add(candidate);
             SpawnWorker(candidate);
-            AddNote($"Hired {candidate.Name} as {RoleDef(candidate.Role).DisplayName} ({Money.Format(candidate.DailySalaryCents)}/day).");
+            AddNote($"Hired {candidate.Name} as {def.DisplayName} (fee {Money.Format(def.HiringFeeCents)}, {Money.Format(candidate.DailySalaryCents)}/day).");
             Changed?.Invoke();
             return true;
+        }
+
+        /// <summary>Restores staff from a save: no hiring fee, workers walk in again.</summary>
+        public void Restore(List<EmployeeRecord> savedStaff, List<EmployeeRecord> savedCandidates, List<string> savedNotes, int savedNextId)
+        {
+            foreach (var w in workers.Values) if (w != null) Destroy(w.gameObject);
+            workers.Clear();
+            staff.Clear();
+            candidates.Clear();
+            notes.Clear();
+            if (savedNotes != null) notes.AddRange(savedNotes);
+            if (savedCandidates != null) candidates.AddRange(savedCandidates);
+            nextId = Mathf.Max(1, savedNextId);
+            if (savedStaff != null)
+                foreach (var e in savedStaff) { staff.Add(e); SpawnWorker(e); }
+            Changed?.Invoke();
         }
 
         public void Fire(EmployeeRecord employee)
@@ -138,6 +176,7 @@ namespace BusinessEmpire.Employees
                 EmployeeRole.ShelfStocker      => go.AddComponent<ShelfStockerWorker>(),
                 EmployeeRole.CustomerAssistant => go.AddComponent<CustomerAssistantWorker>(),
                 EmployeeRole.Cleaner           => go.AddComponent<CleanerWorker>(),
+                EmployeeRole.Loader            => go.AddComponent<LoaderWorker>(),
                 _                              => go.AddComponent<StoreManagerWorker>()
             };
             // The prefab carries the shared look; the role component does the work.

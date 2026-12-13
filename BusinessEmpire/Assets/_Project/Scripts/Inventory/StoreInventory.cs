@@ -13,10 +13,14 @@ namespace BusinessEmpire.Inventory
     {
         [SerializeField] ProductCatalog catalog;
         [Tooltip("Fill shelves to this fraction of capacity when the game starts.")]
-        [Range(0f, 1f)] [SerializeField] float startShelfFill = 1f;
+        [Range(0f, 1f)] [SerializeField] float startShelfFill = 0f; // a new store starts empty
 
         readonly Dictionary<ProductDefinition, int> shelfStock = new Dictionary<ProductDefinition, int>();
         readonly Dictionary<ProductDefinition, long> sellPrices = new Dictionary<ProductDefinition, long>();
+        readonly Dictionary<ProductCategory, int> takenTodayByCategory = new Dictionary<ProductCategory, int>();
+
+        /// <summary>Units customers took off the shelves today (for missions and the first-day guide).</summary>
+        public int UnitsTakenToday { get; private set; }
 
         public ProductCatalog Catalog => catalog;
 
@@ -45,6 +49,9 @@ namespace BusinessEmpire.Inventory
             int n = GetShelfStock(product);
             if (n <= 0) return false;
             shelfStock[product] = n - 1;
+            UnitsTakenToday++;
+            takenTodayByCategory.TryGetValue(product.Category, out int c);
+            takenTodayByCategory[product.Category] = c + 1;
             Changed?.Invoke();
             return true;
         }
@@ -83,6 +90,46 @@ namespace BusinessEmpire.Inventory
             foreach (var box in StockBox.All)
                 if (box.Product == product) units += box.Units;
             return units;
+        }
+
+        public int TakenToday(ProductCategory category) => takenTodayByCategory.TryGetValue(category, out int n) ? n : 0;
+
+        public void ResetDailyCounters()
+        {
+            UnitsTakenToday = 0;
+            takenTodayByCategory.Clear();
+        }
+
+        /// <summary>Shelf fill of the whole store, 0..1.</summary>
+        public float TotalShelfFill
+        {
+            get
+            {
+                int stock = 0, capacity = 0;
+                if (catalog == null) return 0f;
+                foreach (var p in catalog.Products)
+                {
+                    if (p == null) continue;
+                    stock += GetShelfStock(p);
+                    capacity += p.ShelfCapacity;
+                }
+                return capacity > 0 ? (float)stock / capacity : 0f;
+            }
+        }
+
+        /// <summary>Sets shelf stock directly (new game / loading a save).</summary>
+        public void SetShelfStock(ProductDefinition product, int units)
+        {
+            if (product == null) return;
+            shelfStock[product] = Mathf.Clamp(units, 0, product.ShelfCapacity);
+            Changed?.Invoke();
+        }
+
+        public ProductDefinition FindProduct(string productId)
+        {
+            if (catalog == null) return null;
+            foreach (var p in catalog.Products) if (p != null && p.ProductId == productId) return p;
+            return null;
         }
 
         // ---------------- prices ----------------

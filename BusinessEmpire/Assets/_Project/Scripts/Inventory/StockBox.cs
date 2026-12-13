@@ -22,7 +22,16 @@ namespace BusinessEmpire.Inventory
         public ProductDefinition Product => product;
         public int Units => units;
 
+        /// <summary>Still on the delivery truck (not yet carried into the store).</summary>
+        public bool OnTruck { get; set; }
+
         public override string Prompt => product != null ? $"Pick up {product.DisplayName}" : "Pick up";
+
+        public override void AttachTo(Transform holdPoint)
+        {
+            OnTruck = false; // once someone picks it up it has left the truck
+            base.AttachTo(holdPoint);
+        }
 
         void OnEnable() => all.Add(this);
         void OnDisable() => all.Remove(this);

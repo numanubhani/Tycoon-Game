@@ -7,6 +7,7 @@ namespace BusinessEmpire.Employees
         ShelfStocker,
         CustomerAssistant,
         Cleaner,
-        StoreManager
+        StoreManager,
+        Loader
     }
 }

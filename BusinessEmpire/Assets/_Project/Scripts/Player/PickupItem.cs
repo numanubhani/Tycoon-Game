@@ -32,7 +32,7 @@ namespace BusinessEmpire.Player
 
         public override void Interact(PlayerInteractor who) => who.Carry.TryPickUp(this);
 
-        public void AttachTo(Transform holdPoint)
+        public virtual void AttachTo(Transform holdPoint)
         {
             IsHeld = true;
             SetCollidersEnabled(false);

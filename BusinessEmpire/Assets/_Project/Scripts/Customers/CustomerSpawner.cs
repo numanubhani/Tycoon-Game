@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using BusinessEmpire.Business;
+using BusinessEmpire.Core;
 using BusinessEmpire.Inventory;
 using UnityEngine;
 using UnityEngine.AI;
@@ -18,9 +19,12 @@ namespace BusinessEmpire.Customers
         [SerializeField] int maxCustomers = 5;
         [SerializeField] Vector2 spawnIntervalSeconds = new Vector2(8f, 15f);
         [SerializeField] float firstSpawnDelay = 2f;
+        [Tooltip("Extra customers on the first day (the opening rush).")]
+        [SerializeField] float firstDayBoost = 1.25f;
 
         readonly List<CustomerController> active = new List<CustomerController>();
         Transform spawnPoint;
+        GameClock clock;
         float timer;
         int customerNumber;
 
@@ -30,15 +34,27 @@ namespace BusinessEmpire.Customers
         {
             spawnPoint = StorePoint.Find(StorePointType.CustomerSpawn)?.transform;
             if (checkout == null) checkout = FindAnyObjectByType<CheckoutCounter>();
+            clock = FindAnyObjectByType<GameClock>();
+            if (clock != null)
+            {
+                clock.CustomersInside = () => active.Count > 0;
+                clock.StoreOpened += () => timer = firstSpawnDelay;
+            }
             timer = firstSpawnDelay;
         }
 
         void Update()
         {
             if (customerPrefab == null || spawnPoint == null) return;
+            if (clock != null && !clock.IsStoreOpen) return; // nobody comes while the store is closed
             timer -= Time.deltaTime;
             if (timer > 0f) return;
             timer = Random.Range(spawnIntervalSeconds.x, spawnIntervalSeconds.y);
+            if (clock != null)
+            {
+                float traffic = clock.TrafficMultiplier * (clock.Day == 1 ? firstDayBoost : 1f);
+                timer /= Mathf.Max(0.1f, traffic);
+            }
             // A messy store attracts fewer shoppers.
             var cleanliness = checkout != null ? checkout.GetComponentInParent<CleanlinessManager>() : null;
             if (cleanliness != null) timer *= cleanliness.SpawnIntervalMultiplier;

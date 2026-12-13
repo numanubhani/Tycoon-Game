@@ -74,7 +74,7 @@ namespace BusinessEmpire.EditorTools
                 GetOrAdd<ShelfStockVisual>(section.gameObject);
             }
 
-            PlaceStartingStock(store, boxPrefab, catalog);
+            RemoveOldStartingStock(store);
             SetupOfficeComputer();
 
             if (Object.FindAnyObjectByType<PhoneUI>() == null)
@@ -148,7 +148,7 @@ namespace BusinessEmpire.EditorTools
             return prefab;
         }
 
-        static void PlaceStartingStock(Store store, GameObject boxPrefab, ProductCatalog catalog)
+        static void RemoveOldStartingStock(Store store)
         {
             // Remove old greybox placeholders / previous starting stock
             foreach (var t in store.GetComponentsInChildren<Transform>(true))
@@ -158,27 +158,8 @@ namespace BusinessEmpire.EditorTools
                     Object.DestroyImmediate(t.gameObject);
             }
 
-            var parent = store.transform.Find("BackOfHouse") ?? store.transform;
-            string[] ids = { "milk_1l", "cola_1_5l", "water_1_5l", "potato_chips", "white_bread", "rice_2kg" };
-            // 2 x 3 grid on the storage pallet (pallet top is 0.15 m)
-            Vector3 origin = new Vector3(4.55f, 0.15f, 15.9f);
-            int i = 0;
-            foreach (var id in ids)
-            {
-                ProductDefinition product = null;
-                foreach (var p in catalog.Products) if (p != null && p.ProductId == id) product = p;
-                if (product == null) continue;
-
-                var pos = origin + new Vector3((i % 2) * 0.5f, 0f, (i / 2) * 0.4f);
-                var go = Place(boxPrefab, parent, pos, 0f, $"StartStock_{id}");
-                var box = go.GetComponent<StockBox>();
-                var so = new SerializedObject(box);
-                so.FindProperty("product").objectReferenceValue = product;
-                so.FindProperty("units").intValue = product.UnitsPerCase;
-                so.ApplyModifiedPropertiesWithoutUndo();
-                go.GetComponentInChildren<TextMesh>().text = $"{product.DisplayName}\nx{product.UnitsPerCase}";
-                i++;
-            }
+            // Since M6 a new store starts empty: the player orders the starter stock on day 1,
+            // so no free boxes are placed here any more.
         }
 
         // ------------------------------------------------------------------ office computer

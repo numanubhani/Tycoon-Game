@@ -15,6 +15,7 @@ MonoBehaviour:
   role: 1
   displayName: Shelf Stocker
   description: Carries stock boxes from storage and refills empty shelves.
-  baseDailySalaryCents: 2800
+  baseDailySalaryCents: 1500
+  hiringFeeCents: 800
   maxPerStore: 2
   uniformColor: {r: 0.95, g: 0.55, b: 0.2, a: 1}
