@@ -130,20 +130,21 @@ namespace BusinessEmpire.EditorTools
 
             // Joystick: bottom-left
             var stickBase = NewUI("Joystick", hud.transform);
-            Anchor(stickBase, Vector2.zero, new Vector2(260f, 260f), new Vector2(300f, 300f));
+            Anchor(stickBase, Vector2.zero, new Vector2(310f, 310f), new Vector2(400f, 400f));
+            stickBase.gameObject.AddComponent<JoystickSizer>();
             var baseImage = stickBase.gameObject.AddComponent<Image>();
             baseImage.sprite = knob;
             baseImage.color = new Color(1f, 1f, 1f, 0.25f);
             baseImage.raycastTarget = false;
 
             var handle = NewUI("Handle", stickBase);
-            Anchor(handle, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(150f, 150f));
+            Anchor(handle, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(200f, 200f));
             var handleImage = handle.gameObject.AddComponent<Image>();
             handleImage.sprite = knob;
             handleImage.color = new Color(1f, 1f, 1f, 0.65f);
             var stick = handle.gameObject.AddComponent<OnScreenStick>();
             stick.controlPath = "<Gamepad>/leftStick";
-            stick.movementRange = 110f;
+            stick.movementRange = 150f;
 
             // Interact button: bottom-right, hidden until there is something to do
             var interactRoot = NewUI("InteractButton", hud.transform);
