@@ -341,6 +341,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BusinessEmpire.Customers.CustomerController
   basketVisual: {fileID: 897855733260171704}
-  browseSeconds: {x: 2, y: 4}
-  sectionsToVisit: {x: 1, y: 3}
+  browseSeconds: {x: 1.5, y: 3}
+  sectionsToVisit: {x: 2, y: 4}
+  needsHelpChance: 0.4
+  searchingSeconds: 4
+  messChance: 0.12
   paymentWeights: {x: 0.4, y: 0.35, z: 0.25}
+  shoplifterChance: 0.07
+  shoplifterSpeedBoost: 1.3

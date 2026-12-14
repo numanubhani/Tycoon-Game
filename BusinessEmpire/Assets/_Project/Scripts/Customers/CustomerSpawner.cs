@@ -16,11 +16,11 @@ namespace BusinessEmpire.Customers
         [SerializeField] CustomerController customerPrefab;
         [SerializeField] ProductCatalog catalog;
         [SerializeField] CheckoutCounter checkout;
-        [SerializeField] int maxCustomers = 5;
-        [SerializeField] Vector2 spawnIntervalSeconds = new Vector2(8f, 15f);
+        [SerializeField] int maxCustomers = 15;
+        [SerializeField] Vector2 spawnIntervalSeconds = new Vector2(3.5f, 6.5f);  // balanced (v0.3): ~110-130 customers a day
         [SerializeField] float firstSpawnDelay = 2f;
         [Tooltip("Extra customers on the first day (the opening rush).")]
-        [SerializeField] float firstDayBoost = 1.25f;
+        [SerializeField] float firstDayBoost = 1f;
 
         readonly List<CustomerController> active = new List<CustomerController>();
         Transform spawnPoint;

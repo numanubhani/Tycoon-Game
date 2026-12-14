@@ -158,7 +158,7 @@ namespace BusinessEmpire.Missions
                     case GuideStep.StockShelves:
                         return $"Carry boxes to the matching shelves and press Restock. Shelves {Percent(inventory?.TotalShelfFill ?? 0f)} full (goal {Percent(stockedShelfFill)}).";
                     case GuideStep.OpenStore:
-                        return "At the store, press \"Open the store\" at the top of the screen. Then run the till yourself.";
+                        return "At the store, press \"Open the store\" at the top of the screen (opening time 09:00). Then run the till yourself.";
                     case GuideStep.SellHalf:
                         return $"Serve customers at the till until about half the stock is sold. Shelves {Percent(inventory?.TotalShelfFill ?? 0f)} full.";
                     case GuideStep.Reorder:

@@ -21402,10 +21402,10 @@ MonoBehaviour:
   customerPrefab: {fileID: 2502117305487865422, guid: 45136e9a02069da4ea74db595ecf399b, type: 3}
   catalog: {fileID: 11400000, guid: aa171b8c105837f488d26c153dadfa96, type: 2}
   checkout: {fileID: 18699945}
-  maxCustomers: 5
-  spawnIntervalSeconds: {x: 8, y: 15}
+  maxCustomers: 15
+  spawnIntervalSeconds: {x: 3.5, y: 6.5}
   firstSpawnDelay: 2
-  firstDayBoost: 1.25
+  firstDayBoost: 1
 --- !u!4 &1731542901
 Transform:
   m_ObjectHideFlags: 0

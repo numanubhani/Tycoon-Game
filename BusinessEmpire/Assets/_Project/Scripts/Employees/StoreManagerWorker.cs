@@ -14,7 +14,7 @@ namespace BusinessEmpire.Employees
     public class StoreManagerWorker : EmployeeWorker
     {
         [SerializeField] long cashReserveCents = 30000;   // never spend below $300
-        [SerializeField] int maxOrdersPerCheck = 2;
+        [SerializeField] int maxOrdersPerCheck = 4;
 
         StoreInventory inventory;
         SupplierOrderService supplier;
@@ -45,7 +45,7 @@ namespace BusinessEmpire.Employees
             if (office != null) Face(office.forward);
             checkTimer -= Time.deltaTime;
             if (checkTimer > 0f) return;
-            checkTimer = 25f / Record.SpeedFactor;
+            checkTimer = 15f / Record.SpeedFactor;
             CheckStock();
         }
 
@@ -59,8 +59,8 @@ namespace BusinessEmpire.Employees
                 int onTheWay = 0;
                 foreach (var d in supplier.Pending) if (d.Product == p) onTheWay += d.Cases * p.UnitsPerCase;
                 int total = inventory.GetShelfStock(p) + inventory.GetBackroomStock(p) + onTheWay;
-                // Reorder point: less than half a shelf left in the whole store (shelf + storage + on the way)
-                if (total * 2 >= p.ShelfCapacity) continue;
+                // Reorder point (balanced v0.3 for busier days): less than one full shelf left in the whole store
+                if (total >= p.ShelfCapacity) continue;
                 if (account.BalanceCents - p.CaseCostCents < cashReserveCents)
                 {
                     Roster.AddNote($"Manager {Record.Name}: low on {p.DisplayName} but keeping the cash reserve.");

@@ -20,8 +20,8 @@ namespace BusinessEmpire.Customers
     public class CustomerController : MonoBehaviour, ICheckoutCustomer
     {
         [SerializeField] GameObject basketVisual;
-        [SerializeField] Vector2 browseSeconds = new Vector2(2f, 4f);
-        [SerializeField] Vector2Int sectionsToVisit = new Vector2Int(1, 3);
+        [SerializeField] Vector2 browseSeconds = new Vector2(1.5f, 3f);
+        [SerializeField] Vector2Int sectionsToVisit = new Vector2Int(2, 4);
         [Tooltip("Chance that a customer doesn't know where to find their first item.")]
         [Range(0f, 1f)] [SerializeField] float needsHelpChance = 0.4f;
         [Tooltip("Extra seconds a lost customer spends searching when no assistant is available.")]

@@ -32,7 +32,7 @@ namespace BusinessEmpire.Core
         public int ClosingMinute => closingMinute;
 
         /// <summary>The player may open the store now (it's daytime and it isn't open yet).</summary>
-        public bool CanOpen => !IsStoreOpen && !HasOpenedToday && !dayEnded && minuteOfDay < closingMinute; // closing is final for the day
+        public bool CanOpen => !IsStoreOpen && !HasOpenedToday && !dayEnded && minuteOfDay >= openingMinute - 0.01f && minuteOfDay < closingMinute; // opens 09:00; closing is final for the day
 
         /// <summary>Raised when the store opens / closes.</summary>
         public event Action StoreOpened, StoreClosed;

@@ -63,24 +63,24 @@ namespace BusinessEmpire.Missions
             {
                 case MissionKind.ServeCustomers:
                 {
-                    int n = Mathf.Min(25 + day * 3, 80);
-                    return new Mission { Kind = kind, Title = $"Serve {n} customers", Target = n, RewardCents = 1500 };
+                    int n = Mathf.Min(40 + day * 5, 150);
+                    return new Mission { Kind = kind, Title = $"Serve {n} customers", Target = n, RewardCents = 2500 };
                 }
                 case MissionKind.EarnRevenue:
                 {
-                    long cents = Math.Min(15000 + day * 2500, 60000);
-                    return new Mission { Kind = kind, Title = $"Take {Money.Format(cents)} in sales", Target = cents, RewardCents = 2000 };
+                    long cents = Math.Min(30000 + day * 5000, 150000);
+                    return new Mission { Kind = kind, Title = $"Take {Money.Format(cents)} in sales", Target = cents, RewardCents = 3500 };
                 }
                 case MissionKind.SellCategory:
                 {
                     var cat = (ProductCategory)UnityEngine.Random.Range(0, Enum.GetValues(typeof(ProductCategory)).Length);
-                    int n = 8 + day;
-                    return new Mission { Kind = kind, Title = $"Sell {n} {cat} items", Target = n, Category = cat, RewardCents = 1200 };
+                    int n = 12 + day * 2;
+                    return new Mission { Kind = kind, Title = $"Sell {n} {cat} items", Target = n, Category = cat, RewardCents = 2000 };
                 }
                 case MissionKind.KeepClean:
-                    return new Mission { Kind = kind, Title = "Close with the store at least 80% clean", Target = 80, RewardCents = 1000 };
+                    return new Mission { Kind = kind, Title = "Close with the store at least 80% clean", Target = 80, RewardCents = 1500 };
                 default:
-                    return new Mission { Kind = kind, Title = "Miss no more than 5 sales (keep shelves stocked)", Target = 5, RewardCents = 1000 };
+                    return new Mission { Kind = kind, Title = "Miss no more than 8 sales (keep shelves stocked)", Target = 8, RewardCents = 1500 };
             }
         }
 
