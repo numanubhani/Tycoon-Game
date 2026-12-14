@@ -7,6 +7,8 @@ namespace BusinessEmpire.UI
         StoreManager,   // Report / Stock & Prices / Orders / Staff (tabs = PhoneApp)
         Missions,
         Map,
-        Settings
+        Settings,
+        Alerts,         // notifications (M8)
+        CCTV            // security camera feeds (M8)
     }
 }

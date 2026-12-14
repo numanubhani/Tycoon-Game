@@ -72,3 +72,7 @@ crashlytics-build.properties
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Unity crash-recovery scenes
+/BusinessEmpire/Assets/_Recovery/
+/BusinessEmpire/Assets/_Recovery.meta

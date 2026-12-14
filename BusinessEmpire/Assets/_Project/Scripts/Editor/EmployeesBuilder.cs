@@ -45,6 +45,7 @@ namespace BusinessEmpire.EditorTools
                 Role(EmployeeRole.Loader, "Loader", "Unloads the supplier truck and stacks the cases in the storage room.", 1400, 800, 1, new Color(0.6f, 0.45f, 0.3f)),
                 Role(EmployeeRole.ShelfStocker, "Shelf Stocker", "Carries stock boxes from storage and refills empty shelves.", 1500, 800, 2, new Color(0.95f, 0.55f, 0.2f)),
                 Role(EmployeeRole.Cleaner, "Cleaner", "Cleans spills; a clean store attracts more customers.", 1200, 600, 2, new Color(0.45f, 0.75f, 0.95f)),
+                Role(EmployeeRole.SecurityGuard, "Security Guard", "Watches the entrance and stops shoplifters before they get away.", 1600, 900, 1, new Color(0.15f, 0.2f, 0.35f)),
                 Role(EmployeeRole.StoreManager, "Store Manager", "Works from the office and reorders stock that runs low.", 3000, 2000, 1, new Color(0.3f, 0.35f, 0.7f)),
             };
 

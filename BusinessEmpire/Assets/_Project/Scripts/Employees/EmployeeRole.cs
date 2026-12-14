@@ -8,6 +8,7 @@ namespace BusinessEmpire.Employees
         CustomerAssistant,
         Cleaner,
         StoreManager,
-        Loader
+        Loader,
+        SecurityGuard
     }
 }

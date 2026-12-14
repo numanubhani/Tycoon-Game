@@ -10,6 +10,7 @@ namespace BusinessEmpire.Business
         OfficeDesk,
         FutureCheckout,
         BasketStand,
-        AssistantPost
+        AssistantPost,
+        SecurityPost
     }
 }

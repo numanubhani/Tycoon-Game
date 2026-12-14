@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BusinessEmpire.Alerts;
 using BusinessEmpire.Business;
 using BusinessEmpire.Core;
 using BusinessEmpire.Employees;
@@ -29,6 +30,9 @@ namespace BusinessEmpire.Customers
         [Range(0f, 1f)] [SerializeField] float messChance = 0.12f;
         [Tooltip("Chance to pay by Cash, Card and Mobile NFC (normalised).")]
         [SerializeField] Vector3 paymentWeights = new Vector3(0.4f, 0.35f, 0.25f);
+        [Tooltip("Chance (from day 2) that a customer tries to walk out without paying.")]
+        [Range(0f, 1f)] [SerializeField] float shoplifterChance = 0.07f;
+        [SerializeField] float shoplifterSpeedBoost = 1.3f;
 
         readonly List<ProductDefinition> basket = new List<ProductDefinition>();
         readonly Queue<ShelfSection> sectionsLeft = new Queue<ShelfSection>();
@@ -49,6 +53,10 @@ namespace BusinessEmpire.Customers
         Transform currentTarget;
         ShelfSection currentSection;
         float waitTimer;
+        AlertCenter alerts;
+        bool isShoplifter;
+        bool stealing;
+        float queueStartTime;
 
         public CustomerState State { get; private set; }
         public string CustomerName { get; private set; }
@@ -59,12 +67,26 @@ namespace BusinessEmpire.Customers
         /// <summary>Raised when the customer has left the store and can be removed.</summary>
         public event Action<CustomerController> Exited;
 
+        /// <summary>Walking out with unpaid goods right now (a guard or the player can stop them).</summary>
+        public bool IsStealing => stealing;
+
         void Awake()
         {
             agent = GetComponent<NavMeshAgent>();
             if (basketVisual != null) basketVisual.SetActive(false);
             speech = GetComponent<SpeechBubble>();
             if (speech == null) speech = gameObject.AddComponent<SpeechBubble>();
+
+            // Body trigger: found by the player's interaction probe ("Stop thief!") and by cars.
+            if (GetComponent<Collider>() == null)
+            {
+                var col = gameObject.AddComponent<CapsuleCollider>();
+                col.isTrigger = true;
+                col.radius = 0.35f;
+                col.height = 1.8f;
+                col.center = new Vector3(0f, 0.9f, 0f);
+            }
+            if (GetComponent<ShoplifterTarget>() == null) gameObject.AddComponent<ShoplifterTarget>();
         }
 
         /// <summary>Called by the spawner right after creation.</summary>
@@ -79,6 +101,9 @@ namespace BusinessEmpire.Customers
             roster = counter != null ? counter.GetComponentInParent<StaffRoster>() : null;
             cleanliness = counter != null ? counter.GetComponentInParent<CleanlinessManager>() : null;
             needsHelp = UnityEngine.Random.value < needsHelpChance;
+            alerts = FindAnyObjectByType<AlertCenter>();
+            int day = account != null ? account.Day : 1;
+            isShoplifter = day >= 2 && UnityEngine.Random.value < shoplifterChance; // nobody steals on your first day
             PaymentMethod = PickPaymentMethod();
             agent.avoidancePriority = UnityEngine.Random.Range(30, 70);
             PlanShopping();
@@ -169,7 +194,11 @@ namespace BusinessEmpire.Customers
                     break;
 
                 case CustomerState.Exiting:
-                    if (Arrived()) Exited?.Invoke(this);
+                    if (Arrived())
+                    {
+                        if (stealing) GetAway();
+                        Exited?.Invoke(this);
+                    }
                     break;
             }
         }
@@ -183,6 +212,7 @@ namespace BusinessEmpire.Customers
             if (spot == checkout.CustomerPayPoint && Arrived())
             {
                 State = CustomerState.AtTill;
+                if (account != null) account.RecordTillWait(Time.time - queueStartTime);
                 checkout.CustomerArrivedAtTill(this);
             }
             else if (Arrived())
@@ -259,8 +289,50 @@ namespace BusinessEmpire.Customers
                 GoTo(CustomerState.Leaving, StorePoint.Find(StorePointType.Entrance)?.transform);
                 return;
             }
+            if (isShoplifter) { StartStealing(); return; }
+            queueStartTime = Time.time;
             State = CustomerState.JoiningQueue;
             waitTimer = 0f;
+        }
+
+        // ---------------- shoplifting ----------------
+
+        void StartStealing()
+        {
+            stealing = true;
+            agent.speed *= shoplifterSpeedBoost;
+            GoTo(CustomerState.Leaving, StorePoint.Find(StorePointType.Entrance)?.transform);
+            if (alerts != null)
+                alerts.Post(AlertKind.Suspicious, $"CCTV: a customer is walking out without paying ({basket.Count} items)! Stop them at the door.", "suspicious", 5f);
+        }
+
+        /// <summary>Stopped by the player or a security guard: the goods go back on the shelves.</summary>
+        public bool Catch(string caughtBy)
+        {
+            if (!stealing) return false;
+            stealing = false;
+            isShoplifter = false;
+            int items = basket.Count;
+            if (inventory != null) foreach (var p in basket) inventory.Restock(p, 1);
+            basket.Clear();
+            if (basketVisual != null) basketVisual.SetActive(false);
+            agent.speed /= shoplifterSpeedBoost;
+            speech.Say("Sorry! I'll put it all back...", 2.5f);
+            if (account != null) account.RecordThiefCaught();
+            if (alerts != null) alerts.Post(AlertKind.ThiefCaught, $"{caughtBy} caught a shoplifter - {items} items are back on the shelves.");
+            GoTo(CustomerState.Leaving, StorePoint.Find(StorePointType.Entrance)?.transform);
+            return true;
+        }
+
+        void GetAway()
+        {
+            stealing = false;
+            long cost = 0;
+            foreach (var p in basket) if (p != null) cost += p.CostCents;
+            if (account != null) account.RecordTheft(cost);
+            if (alerts != null) alerts.Post(AlertKind.Theft, $"A shoplifter got away with {basket.Count} items (cost {Money.Format(cost)})." +
+                    (roster != null && roster.CountOf(EmployeeRole.SecurityGuard) == 0 ? " A security guard would stop them." : string.Empty));
+            basket.Clear();
         }
 
         void GoToSection() => GoTo(CustomerState.WalkingToSection, currentSection.CustomerStandPoint);

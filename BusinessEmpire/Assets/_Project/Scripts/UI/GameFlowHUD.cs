@@ -133,6 +133,9 @@ namespace BusinessEmpire.UI
             sb.Append($"Rent -{Money.Format(r.RentCents)}   Electricity -{Money.Format(r.ElectricityCents)}   Salaries -{Money.Format(r.SalariesCents)}");
             if (r.HiringFeesCents > 0) sb.Append($"   Hiring fees -{Money.Format(r.HiringFeesCents)}");
             sb.Append('\n');
+            if (r.Thefts > 0 || r.ThievesCaught > 0)
+                sb.Append($"Shoplifting   <color=#FF8080>-{Money.Format(r.TheftLossCents)}</color> ({r.Thefts} got away, {r.ThievesCaught} caught)\n");
+            if (r.TillWaitCount > 0) sb.Append($"Average wait at the till   {r.AverageTillWaitSeconds:0} s\n");
             string colour = r.NetProfitCents >= 0 ? "#7CFC7C" : "#FF8080";
             sb.Append($"\n<size=40><b>Net profit   <color={colour}>{Money.Format(r.NetProfitCents)}</color></b></size>\n");
             sb.Append($"Stock bought today   {Money.Format(r.StockPurchasesCents)}\n");

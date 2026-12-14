@@ -177,6 +177,7 @@ namespace BusinessEmpire.Employees
                 EmployeeRole.CustomerAssistant => go.AddComponent<CustomerAssistantWorker>(),
                 EmployeeRole.Cleaner           => go.AddComponent<CleanerWorker>(),
                 EmployeeRole.Loader            => go.AddComponent<LoaderWorker>(),
+                EmployeeRole.SecurityGuard     => go.AddComponent<SecurityGuardWorker>(),
                 _                              => go.AddComponent<StoreManagerWorker>()
             };
             // The prefab carries the shared look; the role component does the work.

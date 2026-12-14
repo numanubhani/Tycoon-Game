@@ -115,6 +115,28 @@ namespace BusinessEmpire.Economy
             Changed?.Invoke();
         }
 
+        /// <summary>A shoplifter left with goods: their cost counts as a loss in today's report (no cash moves).</summary>
+        public void RecordTheft(long costCents)
+        {
+            Today.Thefts++;
+            Today.TheftLossCents += costCents > 0 ? costCents : 0;
+            Changed?.Invoke();
+        }
+
+        /// <summary>A shoplifter was stopped and the goods went back on the shelves.</summary>
+        public void RecordThiefCaught()
+        {
+            Today.ThievesCaught++;
+            Changed?.Invoke();
+        }
+
+        /// <summary>How long a paying customer queued before reaching the till.</summary>
+        public void RecordTillWait(float seconds)
+        {
+            Today.TillWaitSeconds += Mathf.Max(0f, seconds);
+            Today.TillWaitCount++;
+        }
+
         /// <summary>Ends the day: stores its report and starts a fresh one.</summary>
         public DailyReport CloseDay()
         {

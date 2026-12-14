@@ -1,3 +1,4 @@
+using BusinessEmpire.Alerts;
 using BusinessEmpire.Business;
 using BusinessEmpire.Economy;
 using BusinessEmpire.Employees;
@@ -109,6 +110,8 @@ namespace BusinessEmpire.Core
 
         void Begin()
         {
+            var alerts = FindAnyObjectByType<AlertCenter>();
+            if (alerts != null) alerts.ResetAll();
             Time.timeScale = 1f;
             if (hud != null) hud.HideStartMenu();
         }

@@ -113,6 +113,7 @@ namespace BusinessEmpire.Missions
             EmployeeRole.Loader => Step >= GuideStep.HireLoader,
             EmployeeRole.ShelfStocker => IsDone && Day >= 2,
             EmployeeRole.Cleaner => IsDone && Day >= 2,
+            EmployeeRole.SecurityGuard => IsDone && Day >= 2,
             EmployeeRole.StoreManager => IsDone && Day >= 3,
             _ => true
         };

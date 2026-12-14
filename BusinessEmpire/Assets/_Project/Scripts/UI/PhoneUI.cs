@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using BusinessEmpire.Alerts;
 using BusinessEmpire.Business;
+using BusinessEmpire.CCTV;
 using BusinessEmpire.Core;
 using BusinessEmpire.Economy;
 using BusinessEmpire.Employees;
@@ -21,6 +23,8 @@ namespace BusinessEmpire.UI
     /// - Missions: first-day guide and today's missions
     /// - Map: city map, your car, fast travel to places you have been
     /// - Settings: joystick size, camera sensitivity, FPS counter, save
+    /// - Alerts: store notifications (also shown as pop-ups and a badge on the Phone button)
+    /// - CCTV: live security camera feeds (only the selected camera renders)
     /// The office computers (store and home) open the same system on a bigger monitor.
     /// Everything is built in code at start-up; texts refresh twice a second while open.
     /// </summary>
@@ -57,6 +61,18 @@ namespace BusinessEmpire.UI
         TravelService travel;
         CityMap cityMap;
         PlayerInputReader input;
+        AlertCenter alertCenter;
+        CCTVManager cctv;
+        int cctvIndex;
+
+        // phone button badge + pop-up
+        Text phoneButtonLabel;
+        Color phoneButtonColor;
+        GameObject toast;
+        Image toastBar;
+        Text toastText;
+        float toastTimer;
+        Text alertsIconLabel;
 
         // chrome
         GameObject window;
@@ -109,8 +125,16 @@ namespace BusinessEmpire.UI
             travel = FindAnyObjectByType<TravelService>();
             cityMap = FindAnyObjectByType<CityMap>();
             input = FindAnyObjectByType<PlayerInputReader>();
+            alertCenter = FindAnyObjectByType<AlertCenter>();
+            cctv = FindAnyObjectByType<CCTVManager>();
+            if (alertCenter != null) alertCenter.Posted += ShowToast;
 
-            if (phoneButton != null) phoneButton.onClick.AddListener(() => { if (IsOpen) Close(); else Open(false); });
+            if (phoneButton != null)
+            {
+                phoneButton.onClick.AddListener(() => { if (IsOpen) Close(); else Open(false); });
+                phoneButtonLabel = phoneButton.GetComponentInChildren<Text>();
+                phoneButtonColor = phoneButton.image != null ? phoneButton.image.color : Color.white;
+            }
             ApplySavedSettings();
         }
 
@@ -128,7 +152,16 @@ namespace BusinessEmpire.UI
             ShowScreen(computer ? PhoneScreen.StoreManager : PhoneScreen.Home);
         }
 
-        public void Close() => window.SetActive(false);
+        public void Close()
+        {
+            window.SetActive(false);
+            if (cctv != null) cctv.StopWatching(); // no camera renders while nobody watches
+        }
+
+        void OnDestroy()
+        {
+            if (alertCenter != null) alertCenter.Posted -= ShowToast;
+        }
 
         /// <summary>Opens an app (or the home screen).</summary>
         public void ShowScreen(PhoneScreen newScreen)
@@ -154,6 +187,7 @@ namespace BusinessEmpire.UI
 
         void Update()
         {
+            UpdateBadgeAndToast();
             if (!IsOpen) return;
             refreshTimer -= Time.unscaledDeltaTime;
             if (refreshTimer > 0f) return;
@@ -170,7 +204,8 @@ namespace BusinessEmpire.UI
         /// <summary>Changes when the list's structure (not just numbers) changes.</summary>
         string Signature() =>
             $"{screen}|{app}|{account?.PastDays.Count}|{supplier?.Pending.Count}|{feedback}|{roster?.Staff.Count}|{roster?.Candidates.Count}|" +
-            $"{(roster != null && roster.Notes.Count > 0 ? roster.Notes[0] : "")}|{guide?.Step}|{missions?.Missions.Count}|{CountVisited()}";
+            $"{(roster != null && roster.Notes.Count > 0 ? roster.Notes[0] : "")}|{guide?.Step}|{missions?.Missions.Count}|{CountVisited()}|" +
+            $"{(screen == PhoneScreen.Alerts && alertCenter != null ? alertCenter.Alerts.Count : 0)}|{cctv?.WatchedIndex}";
 
         int CountVisited()
         {
@@ -201,6 +236,8 @@ namespace BusinessEmpire.UI
             liveActions.Clear();
             for (int i = content.childCount - 1; i >= 0; i--) Destroy(content.GetChild(i).gameObject);
 
+            if (screen != PhoneScreen.CCTV && cctv != null) cctv.StopWatching();
+            if (screen == PhoneScreen.Alerts && alertCenter != null) alertCenter.MarkAllRead();
             bool home = screen == PhoneScreen.Home;
             homePage.SetActive(home);
             appPage.SetActive(!home);
@@ -233,6 +270,8 @@ namespace BusinessEmpire.UI
                 case PhoneScreen.Missions: titleText.text = "Missions"; BuildMissions(); break;
                 case PhoneScreen.Map: titleText.text = "Map"; BuildMap(); break;
                 case PhoneScreen.Settings: titleText.text = "Settings"; BuildSettings(); break;
+                case PhoneScreen.Alerts: titleText.text = "Alerts"; BuildAlerts(); break;
+                case PhoneScreen.CCTV: titleText.text = "CCTV - live cameras"; BuildCCTV(); break;
             }
             foreach (var (text, value) in liveTexts) text.text = value();
             foreach (var a in liveActions) a();
@@ -305,6 +344,7 @@ namespace BusinessEmpire.UI
             Stretch(pages, new Vector2(0f, 76f), new Vector2(0f, -48f));
             BuildHomePage(pages);
             BuildAppPage(pages);
+            BuildToast();
         }
 
         Text NavButton(RectTransform parent, string label, Action onClick)
@@ -347,22 +387,24 @@ namespace BusinessEmpire.UI
             grid.offsetMax = new Vector2(0f, 300f);
             var layout = grid.GetComponent<HorizontalLayoutGroup>();
             layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.spacing = 80f;
+            layout.spacing = 26f;
             layout.childControlWidth = layout.childControlHeight = true;
             layout.childForceExpandWidth = layout.childForceExpandHeight = false;
 
             AppIcon(grid, "Store Manager", "$", new Color(0.2f, 0.65f, 0.35f), () => ShowScreen(PhoneScreen.StoreManager));
-            AppIcon(grid, "Missions", "!", new Color(0.92f, 0.58f, 0.18f), () => ShowScreen(PhoneScreen.Missions));
+            AppIcon(grid, "Missions", "*", new Color(0.92f, 0.58f, 0.18f), () => ShowScreen(PhoneScreen.Missions));
+            alertsIconLabel = AppIcon(grid, "Alerts", "!", new Color(0.85f, 0.3f, 0.3f), () => ShowScreen(PhoneScreen.Alerts));
+            AppIcon(grid, "CCTV", "\u25CF", new Color(0.2f, 0.22f, 0.28f), () => ShowScreen(PhoneScreen.CCTV));
             AppIcon(grid, "Map", "M", new Color(0.25f, 0.55f, 0.9f), () => ShowScreen(PhoneScreen.Map));
             AppIcon(grid, "Settings", "=", new Color(0.45f, 0.47f, 0.52f), () => ShowScreen(PhoneScreen.Settings));
         }
 
-        void AppIcon(RectTransform parent, string label, string glyph, Color color, Action onClick)
+        Text AppIcon(RectTransform parent, string label, string glyph, Color color, Action onClick)
         {
             var root = new GameObject(label, typeof(RectTransform), typeof(LayoutElement));
             root.transform.SetParent(parent, false);
             var le = root.GetComponent<LayoutElement>();
-            le.preferredWidth = 200f;
+            le.preferredWidth = 190f;
             le.preferredHeight = 250f;
 
             var icon = MakeImage("Icon", root.transform, roundedSprite, color);
@@ -384,6 +426,7 @@ namespace BusinessEmpire.UI
             trt.pivot = new Vector2(0.5f, 0f);
             trt.offsetMin = new Vector2(-30f, 0f);
             trt.offsetMax = new Vector2(30f, 56f);
+            return t;
         }
 
         void BuildAppPage(RectTransform pages)
@@ -520,11 +563,18 @@ namespace BusinessEmpire.UI
             ReportLine("Salaries", () => "- " + Money.Format(account.Today.SalariesCents) + SalaryHint());
             ReportLine("Hiring fees", () => "- " + Money.Format(account.Today.HiringFeesCents));
             ReportLine("Mission rewards", () => "+ " + Money.Format(account.Today.OtherIncomeCents));
+            ReportLine("Stolen goods (shrinkage)", () => "- " + Money.Format(account.Today.TheftLossCents),
+                color: () => account.Today.TheftLossCents > 0 ? new Color(1f, 0.5f, 0.5f) : Color.white);
             ReportLine("Net profit", () => Money.Format(account.Today.NetProfitCents), bold: true,
                 color: () => account.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
             ReportLine("Stock purchased (cash spent)", () => Money.Format(account.Today.StockPurchasesCents));
             ReportLine("Missed sales (sold out)", () => account.Today.MissedSales.ToString(),
                 color: () => account.Today.MissedSales > 0 ? new Color(1f, 0.75f, 0.4f) : Color.white);
+            ReportLine("Shoplifters", () => $"{account.Today.Thefts} got away  ·  {account.Today.ThievesCaught} caught",
+                color: () => account.Today.Thefts > 0 ? new Color(1f, 0.6f, 0.5f) : Color.white);
+            ReportLine("Average wait at the till", () => account.Today.TillWaitCount > 0
+                ? $"{account.Today.AverageTillWaitSeconds:0} s  ({account.Today.TillWaitCount} customers)" : "-",
+                color: () => account.Today.AverageTillWaitSeconds > 40f ? new Color(1f, 0.75f, 0.4f) : Color.white);
             ReportLine("Store balance", () => Money.Format(account.BalanceCents), bold: true);
             if (cleanliness != null)
                 ReportLine("Store cleanliness", () => $"{cleanliness.Cleanliness * 100f:0}%  ({cleanliness.Spots.Count} spills)",
@@ -823,6 +873,140 @@ namespace BusinessEmpire.UI
             marker.anchorMin = marker.anchorMax = n;
             marker.anchoredPosition = Vector2.zero;
         }
+
+        // ---------------- Alerts app, badge and pop-ups ----------------
+
+        void BuildAlerts()
+        {
+            if (alertCenter == null) { Heading("Alerts are not available here."); return; }
+            var top = Row(70f);
+            AddText(top, $"{alertCenter.Alerts.Count} alerts today  ·  newest first", 28, new Color(0.75f, 0.85f, 1f), flexible: true).fontStyle = FontStyle.Bold;
+            if (alertCenter.Alerts.Count > 0) AddButton(top, "Clear all", 200f, () => { alertCenter.Clear(); Rebuild(); });
+            if (alertCenter.Alerts.Count == 0)
+            {
+                Heading("No alerts. Sold-out products, long queues, spills, deliveries and shoplifters show up here.");
+                return;
+            }
+            foreach (var alert in alertCenter.Alerts)
+            {
+                var row = Row(58f);
+                AddText(row, $"Day {alert.Day}  {alert.TimeText}", 24, new Color(0.6f, 0.65f, 0.72f), width: 190f);
+                AddText(row, alert.Message, 26, AlertColor(alert.Kind), flexible: true);
+            }
+        }
+
+        static Color AlertColor(AlertKind kind) => kind switch
+        {
+            AlertKind.Suspicious or AlertKind.Theft => new Color(1f, 0.45f, 0.45f),
+            AlertKind.ThiefCaught => new Color(0.5f, 0.95f, 0.5f),
+            AlertKind.TruckArrived or AlertKind.Info => new Color(0.6f, 0.8f, 1f),
+            _ => new Color(1f, 0.8f, 0.45f)
+        };
+
+        void BuildToast()
+        {
+            var bg = MakeImage("AlertPopup", transform, roundedSprite, new Color(0.05f, 0.06f, 0.09f, 0.92f));
+            toast = bg.gameObject;
+            var rt = bg.rectTransform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = new Vector2(0f, -78f);
+            rt.sizeDelta = new Vector2(1100f, 74f);
+            bg.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+            {
+                toast.SetActive(false);
+                if (!IsOpen) Open(false);
+                ShowScreen(PhoneScreen.Alerts);
+            });
+            toastBar = MakeImage("Bar", rt, null, Color.white);
+            var br = toastBar.rectTransform;
+            br.anchorMin = new Vector2(0f, 0f);
+            br.anchorMax = new Vector2(0f, 1f);
+            br.pivot = new Vector2(0f, 0.5f);
+            br.offsetMin = new Vector2(10f, 12f);
+            br.offsetMax = new Vector2(20f, -12f);
+            toastText = MakeText(rt, "Text", "", 28, Color.white, TextAnchor.MiddleLeft);
+            Stretch(toastText.rectTransform, new Vector2(36f, 4f), new Vector2(-20f, -4f));
+            toast.SetActive(false);
+        }
+
+        void ShowToast(Alert alert)
+        {
+            if (toast == null || alert == null) return;
+            if (IsOpen && screen == PhoneScreen.Alerts) return; // already looking at the list
+            toastText.text = alert.Message + "  <color=#9AA6B8>(tap to open)</color>";
+            toastBar.color = AlertColor(alert.Kind);
+            toastTimer = alert.IsUrgent ? 6f : 4f;
+            toast.SetActive(true);
+            toast.transform.SetAsLastSibling();
+        }
+
+        void UpdateBadgeAndToast()
+        {
+            if (toast != null && toast.activeSelf)
+            {
+                toastTimer -= Time.unscaledDeltaTime;
+                if (toastTimer <= 0f) toast.SetActive(false);
+            }
+            int unread = alertCenter != null ? alertCenter.UnreadCount : 0;
+            if (phoneButtonLabel != null) phoneButtonLabel.text = unread > 0 ? $"Phone ({unread})" : "Phone";
+            if (phoneButton != null && phoneButton.image != null)
+                phoneButton.image.color = unread > 0 ? new Color(0.9f, 0.45f, 0.2f) : phoneButtonColor;
+            if (alertsIconLabel != null) alertsIconLabel.text = unread > 0 ? $"Alerts ({unread})" : "Alerts";
+        }
+
+        // ---------------- CCTV app ----------------
+
+        void BuildCCTV()
+        {
+            if (cctv == null || cctv.Cameras.Count == 0) { Heading("No cameras installed in this business."); return; }
+            if (!cctv.IsWatching) cctv.Watch(cctvIndex);
+            cctvIndex = cctv.WatchedIndex;
+            var cam = cctv.Watched;
+
+            var row = Row(470f);
+            var screenBg = MakeImage("Feed", row, null, Color.black);
+            screenBg.gameObject.AddComponent<LayoutElement>().preferredWidth = 836f;
+            var raw = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            raw.transform.SetParent(screenBg.transform, false);
+            Stretch(raw.rectTransform, new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            raw.texture = cctv.Feed;
+            raw.raycastTarget = false;
+            var label = MakeText(screenBg.transform, "Label", $"CAM {cctvIndex + 1}  ·  {cam.DisplayName}", 26, Color.white, TextAnchor.UpperLeft);
+            Stretch(label.rectTransform, new Vector2(16f, 10f), new Vector2(-16f, -10f));
+            var rec = MakeText(screenBg.transform, "Rec", "", 26, new Color(1f, 0.35f, 0.35f), TextAnchor.UpperRight);
+            Stretch(rec.rectTransform, new Vector2(16f, 10f), new Vector2(-16f, -10f));
+            liveTexts.Add((rec, () => $"\u25CF REC   Day {(clock != null ? clock.Day : 1)}  {(clock != null ? clock.TimeText : "")}"));
+
+            var column = new GameObject("Cameras", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            column.transform.SetParent(row, false);
+            column.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            var vl = column.GetComponent<VerticalLayoutGroup>();
+            vl.spacing = 10f;
+            vl.childControlWidth = vl.childControlHeight = true;
+            vl.childForceExpandWidth = true;
+            vl.childForceExpandHeight = false;
+            for (int i = 0; i < cctv.Cameras.Count; i++)
+            {
+                int index = i;
+                var b = AddButton((RectTransform)column.transform, $"{i + 1}. {cctv.Cameras[i].DisplayName}", 0f, () => { cctvIndex = index; cctv.Watch(index); Rebuild(); });
+                b.GetComponent<LayoutElement>().preferredHeight = 76f;
+                if (i != cctvIndex) b.image.color = new Color(0.22f, 0.25f, 0.3f);
+            }
+
+            var info = Row(60f);
+            AddLiveText(info, () => SuspiciousText(), 26, () => SuspiciousColor(), 0f, flexible: true);
+            Heading("Only the camera you are watching records - it saves battery.");
+        }
+
+        string SuspiciousText()
+        {
+            foreach (var c in FindObjectsByType<BusinessEmpire.Customers.CustomerController>())
+                if (c.IsStealing) return "Warning: someone is leaving without paying! Stop them at the door.";
+            return "All quiet.";
+        }
+
+        Color SuspiciousColor() => SuspiciousText().StartsWith("Warning") ? new Color(1f, 0.45f, 0.45f) : new Color(0.6f, 0.9f, 0.6f);
 
         // ---------------- Settings app ----------------
 

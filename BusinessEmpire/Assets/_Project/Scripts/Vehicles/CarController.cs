@@ -12,7 +12,7 @@ namespace BusinessEmpire.Vehicles
     /// gas / brake pedals (keyboard: W/S or arrows, E to get out).
     ///
     /// Arcade handling made for phones: the car is a kinematic rigidbody moved by code.
-    /// A box sweep stops it at walls, buildings and people; small kerbs (under 40 cm) are ignored,
+    /// A box sweep stops it at walls, buildings and people (customers and staff); small kerbs (under 40 cm) are ignored,
     /// and the body follows the ground height below it. Holding the brake when stopped reverses.
     /// </summary>
     [AutoStaticsCleanup]
@@ -223,7 +223,7 @@ namespace BusinessEmpire.Vehicles
             Vector3 center = position + Vector3.up * sweepCenterHeight;
             Vector3 dir = delta.normalized;
             float distance = delta.magnitude;
-            int count = Physics.BoxCastNonAlloc(center, sweepHalfExtents, dir, hits, rotation, distance + Skin, ~0, QueryTriggerInteraction.Ignore);
+            int count = Physics.BoxCastNonAlloc(center, sweepHalfExtents, dir, hits, rotation, distance + Skin, ~0, QueryTriggerInteraction.Collide);
 
             float allowed = distance;
             bool blocked = false;
@@ -231,6 +231,7 @@ namespace BusinessEmpire.Vehicles
             {
                 var hit = hits[i];
                 if (IsOwn(hit.collider)) continue;
+                if (hit.collider.isTrigger && !IsPerson(hit.collider)) continue; // people are triggers; other triggers are not solid
                 if (hit.distance <= 0f)
                 {
                     // Already touching: only allow moving away from it.
@@ -264,6 +265,10 @@ namespace BusinessEmpire.Vehicles
         }
 
         bool IsOwn(Collider c) => c != null && c.transform.IsChildOf(transform);
+
+        static bool IsPerson(Collider c) =>
+            c.GetComponentInParent<BusinessEmpire.Customers.CustomerController>() != null ||
+            c.GetComponentInParent<BusinessEmpire.Employees.EmployeeWorker>() != null;
 
         // ---------------- visuals ----------------
 

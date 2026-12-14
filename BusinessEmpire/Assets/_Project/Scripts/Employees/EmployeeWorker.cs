@@ -42,6 +42,15 @@ namespace BusinessEmpire.Employees
             Speech = GetComponent<SpeechBubble>();
             if (Speech == null) Speech = gameObject.AddComponent<SpeechBubble>();
             look.Apply($"{record.Name} · {role.DisplayName}", role.UniformColor);
+            // Body trigger so cars stop for staff (interaction ignores it: no Interactable).
+            if (GetComponent<Collider>() == null)
+            {
+                var col = gameObject.AddComponent<CapsuleCollider>();
+                col.isTrigger = true;
+                col.radius = 0.35f;
+                col.height = 1.8f;
+                col.center = new Vector3(0f, 0.9f, 0f);
+            }
             Agent.speed = 1.3f * Mathf.Lerp(0.9f, 1.15f, (record.Efficiency - 1) / 4f);
             breakCheckTimer = BreakCheckSeconds;
             OnHired();
