@@ -55,7 +55,7 @@ namespace BusinessEmpire.EditorTools
                 (Sfx.AlertPing, new[] { "SFX_AlertPing" }, 0.6f, 0f),
                 (Sfx.AlertUrgent, new[] { "SFX_AlertUrgent" }, 0.55f, 0f),
                 (Sfx.Success, new[] { "SFX_Success" }, 0.6f, 0f),
-                (Sfx.Footstep, new[] { "SFX_Footstep1", "SFX_Footstep2", "SFX_Footstep3", "SFX_Footstep4" }, 1f, 0.08f),
+                (Sfx.Footstep, new[] { "SFX_Footstep1", "SFX_Footstep2", "SFX_Footstep3", "SFX_Footstep4" }, 0.5f, 0.08f),
                 (Sfx.BoxPickup, new[] { "SFX_BoxPickup" }, 0.6f, 0.08f),
                 (Sfx.BoxDrop, new[] { "SFX_BoxDrop" }, 0.6f, 0.08f),
                 (Sfx.ShelfStock, new[] { "SFX_ShelfStock" }, 0.6f, 0.06f),

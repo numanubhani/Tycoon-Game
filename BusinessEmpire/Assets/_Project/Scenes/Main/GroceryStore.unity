@@ -18575,7 +18575,7 @@ MonoBehaviour:
     - {fileID: 8300000, guid: 7149d92c9d8091a4a879476a8f12bbe9, type: 3}
     - {fileID: 8300000, guid: 0123703a0cc7d0048b905def3c23c1fc, type: 3}
     - {fileID: 8300000, guid: c9975e29626ce9e43bfb6a23cf265ce4, type: 3}
-    volume: 1
+    volume: 0.5
     pitchJitter: 0.08
   - id: 16
     clips:
