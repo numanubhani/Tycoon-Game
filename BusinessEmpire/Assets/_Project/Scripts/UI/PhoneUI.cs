@@ -168,6 +168,7 @@ namespace BusinessEmpire.UI
             bodyImage.color = computer ? MonitorBezel : Bezel;
             homeLabel.text = computer ? "Desktop" : "Home";
             window.SetActive(true);
+            BusinessEmpire.Audio.AudioManager.Play(BusinessEmpire.Audio.Sfx.PhoneOpen, 0.5f);
             feedback = string.Empty;
             ShowScreen(computer ? PhoneScreen.StoreManager : PhoneScreen.Home);
         }
@@ -223,6 +224,7 @@ namespace BusinessEmpire.UI
 
         public void Close()
         {
+            if (window.activeSelf) BusinessEmpire.Audio.AudioManager.Play(BusinessEmpire.Audio.Sfx.PhoneClose, 0.4f);
             window.SetActive(false);
             if (cctv != null) cctv.StopWatching(); // no camera renders while nobody watches
         }
@@ -1496,6 +1498,13 @@ namespace BusinessEmpire.UI
                 PlayerPrefs.Save();
             }, v => $"{v:0.0}x");
 
+            SectionTitle("Sound");
+            var sound = Card();
+            SliderRow(sound, "Music", 0f, 1f, BusinessEmpire.Audio.AudioManager.MusicVolume,
+                BusinessEmpire.Audio.AudioManager.SetMusicVolume, v => v <= 0.001f ? "Off" : $"{v * 100f:0}%");
+            SliderRow(sound, "Sound effects", 0f, 1f, BusinessEmpire.Audio.AudioManager.SfxVolume,
+                BusinessEmpire.Audio.AudioManager.SetSfxVolume, v => v <= 0.001f ? "Off" : $"{v * 100f:0}%");
+
             SectionTitle("Car steering");
             var steer = Card();
             var steerRow = HStack(steer, 10f, 56f);
@@ -1521,6 +1530,8 @@ namespace BusinessEmpire.UI
                 PlayerPrefs.SetFloat(PlayerInputReader.LookSensitivityKey, 1f);
                 SetShowFps(true);
                 SetSteering(false);
+                BusinessEmpire.Audio.AudioManager.SetMusicVolume(BusinessEmpire.Audio.AudioManager.DefaultMusicVolume);
+                BusinessEmpire.Audio.AudioManager.SetSfxVolume(BusinessEmpire.Audio.AudioManager.DefaultSfxVolume);
                 feedback = "Settings reset.";
                 Rebuild();
             }, ButtonGrey);

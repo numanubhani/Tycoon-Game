@@ -7,6 +7,8 @@ namespace BusinessEmpire.Restaurants
     {
         enum Step { Idle, GoingToStove, Cooking, GoingToPass }
 
+        float sizzleTimer;
+
         Step step;
         DinerOrder order;
         float timer;
@@ -51,6 +53,12 @@ namespace BusinessEmpire.Restaurants
 
                 case Step.Cooking:
                     Face(Business.Point(RestaurantPointType.Stove).forward);
+                    sizzleTimer -= Time.deltaTime;
+                    if (sizzleTimer <= 0f)
+                    {
+                        sizzleTimer = 1.8f; // the sizzle clip is 2 s - overlap slightly
+                        BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.Sizzle, Business.Point(RestaurantPointType.Stove).position + Vector3.up, 0.6f);
+                    }
                     timer -= Time.deltaTime;
                     if (timer > 0f) return;
                     step = Step.GoingToPass;

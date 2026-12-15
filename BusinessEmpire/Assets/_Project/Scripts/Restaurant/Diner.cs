@@ -245,6 +245,7 @@ namespace BusinessEmpire.Restaurants
             var roll = UnityEngine.Random.value;
             var method = roll < 0.35f ? PaymentMethod.Cash : roll < 0.75f ? PaymentMethod.Card : PaymentMethod.MobileNfc;
             if (business.Ledger != null) business.Ledger.RecordSale(order, method);
+            BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.AudioManager.PaymentSound(method), transform.position);
             speech.Say("Delicious, thanks!", 1.5f);
             order = null;
             Leave();

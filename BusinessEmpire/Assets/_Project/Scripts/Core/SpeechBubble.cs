@@ -31,10 +31,17 @@ namespace BusinessEmpire.Core
             go.SetActive(false);
         }
 
+        float lastTalk = -10f;
+
         public void Say(string message, float seconds = 2.5f)
         {
             text.text = message;
             text.gameObject.SetActive(true);
+            if (Time.time - lastTalk > 1.2f)   // a little gibberish voice, not for every line
+            {
+                lastTalk = Time.time;
+                BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.Talk, transform.position, 0.5f);
+            }
             hideAt = Time.time + seconds;
         }
 

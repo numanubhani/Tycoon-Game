@@ -97,6 +97,7 @@ namespace BusinessEmpire.EditorTools
             SecurityBuilder.SetupInActiveScene();
             RestaurantBuilder.SetupInActiveScene();
             UpgradesBuilder.SetupInActiveScene();
+            AudioBuilder.SetupInActiveScene();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuild(ScenePath, first: true);

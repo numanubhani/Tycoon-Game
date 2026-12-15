@@ -92,6 +92,7 @@ namespace BusinessEmpire.Restaurants
             Face(order.Table.transform.position - transform.position);
             order.State = OrderState.Served;
             order.Guest.Serve();
+            BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.PlateClink, order.Table.transform.position + Vector3.up, 0.8f);
             Say("Enjoy your meal!", 1.5f);
             Business.RemoveOrder(order);
             Done();

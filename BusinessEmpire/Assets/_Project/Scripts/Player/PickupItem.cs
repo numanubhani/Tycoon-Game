@@ -35,6 +35,7 @@ namespace BusinessEmpire.Player
         public virtual void AttachTo(Transform holdPoint)
         {
             IsHeld = true;
+            BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.BoxPickup, transform.position, 0.8f);
             SetCollidersEnabled(false);
             transform.SetParent(holdPoint, false);
             transform.localPosition = new Vector3(0f, heldHeightOffset, 0f);
@@ -47,6 +48,7 @@ namespace BusinessEmpire.Player
             transform.SetPositionAndRotation(position, rotation);
             SetCollidersEnabled(true);
             IsHeld = false;
+            BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.BoxDrop, position, 0.8f);
         }
 
         void SetCollidersEnabled(bool value)

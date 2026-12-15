@@ -41,6 +41,7 @@ namespace BusinessEmpire.Restaurants
 
         public void Clean()
         {
+            if (State == TableState.Dirty) BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.PlateClink, transform.position + Vector3.up, 0.5f);
             State = TableState.Free;
             ReservedBy = null;
             ShowVisuals(false, false);

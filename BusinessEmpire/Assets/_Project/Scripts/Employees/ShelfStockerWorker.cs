@@ -69,6 +69,7 @@ namespace BusinessEmpire.Employees
                     if (timer > 0f) return;
                     int placed = inventory.Restock(box.Product, box.Units);
                     box.TakeUnits(placed);
+                    if (placed > 0) BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.ShelfStock, transform.position, 0.8f);
                     if (placed > 0) Say($"+{placed} {box.Product.DisplayName}");
                     if (box.Units <= 0)
                     {

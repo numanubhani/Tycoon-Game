@@ -18254,6 +18254,7 @@ GameObject:
   - component: {fileID: 1073478675}
   - component: {fileID: 1073478674}
   - component: {fileID: 1073478677}
+  - component: {fileID: 1073478678}
   m_Layer: 0
   m_Name: GameSystems
   m_TagString: Untagged
@@ -18480,6 +18481,155 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4bc110f80ff0dcc4c97edbcaa4e1bab8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BusinessEmpire.Upgrades.UpgradeManager
+--- !u!114 &1073478678
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1073478665}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2986b0c991e14764c9d6cb7b0ee42d81, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BusinessEmpire.Audio.AudioManager
+  effects:
+  - id: 0
+    clips:
+    - {fileID: 8300000, guid: 9f10e73252f6d0e46a87ea44b878a9b9, type: 3}
+    volume: 0.5
+    pitchJitter: 0.02
+  - id: 1
+    clips:
+    - {fileID: 8300000, guid: 9962270aa8cb35a4fb985e4f3ad2bba6, type: 3}
+    volume: 0.7
+    pitchJitter: 0.03
+  - id: 2
+    clips:
+    - {fileID: 8300000, guid: b8821441d590adf49be2a471af1ec01a, type: 3}
+    volume: 0.55
+    pitchJitter: 0
+  - id: 3
+    clips:
+    - {fileID: 8300000, guid: d5782500859a2ca48814efa5ed772d65, type: 3}
+    volume: 0.55
+    pitchJitter: 0
+  - id: 4
+    clips:
+    - {fileID: 8300000, guid: c9b721e88ff392e49bb8e6289dfd41d3, type: 3}
+    volume: 0.6
+    pitchJitter: 0.05
+  - id: 5
+    clips:
+    - {fileID: 8300000, guid: 2dd91819af2a11b438933259c77cdf2b, type: 3}
+    volume: 0.55
+    pitchJitter: 0
+  - id: 6
+    clips:
+    - {fileID: 8300000, guid: b81781dbcf30f1e4487842bf207f9bfc, type: 3}
+    volume: 0.6
+    pitchJitter: 0
+  - id: 7
+    clips:
+    - {fileID: 8300000, guid: 200b604b35b8db14f9d720d25aa76d09, type: 3}
+    volume: 0.8
+    pitchJitter: 0.05
+  - id: 8
+    clips:
+    - {fileID: 8300000, guid: d41a7ee29e5e7804da3f5e3b578c54c8, type: 3}
+    volume: 0.45
+    pitchJitter: 0
+  - id: 9
+    clips:
+    - {fileID: 8300000, guid: 1ee86e452718b4e45926cc418ef8e1fa, type: 3}
+    volume: 0.6
+    pitchJitter: 0.05
+  - id: 10
+    clips:
+    - {fileID: 8300000, guid: deac92cffba677442b368d3a7a237926, type: 3}
+    volume: 0.5
+    pitchJitter: 0
+  - id: 11
+    clips:
+    - {fileID: 8300000, guid: a1f43b42f5242764cb76ed9f50aea746, type: 3}
+    volume: 0.5
+    pitchJitter: 0
+  - id: 12
+    clips:
+    - {fileID: 8300000, guid: 96aea812bc1ab2646bd960657d39fe12, type: 3}
+    volume: 0.6
+    pitchJitter: 0
+  - id: 13
+    clips:
+    - {fileID: 8300000, guid: a35a5899397daeb459e3b08dc360b90b, type: 3}
+    volume: 0.55
+    pitchJitter: 0
+  - id: 14
+    clips:
+    - {fileID: 8300000, guid: 9ce43e2d0f777d54d8ee7e4f796c4636, type: 3}
+    volume: 0.6
+    pitchJitter: 0
+  - id: 15
+    clips:
+    - {fileID: 8300000, guid: cd134e3f4bf6241429ed129411a27c43, type: 3}
+    - {fileID: 8300000, guid: 7149d92c9d8091a4a879476a8f12bbe9, type: 3}
+    - {fileID: 8300000, guid: 0123703a0cc7d0048b905def3c23c1fc, type: 3}
+    - {fileID: 8300000, guid: c9975e29626ce9e43bfb6a23cf265ce4, type: 3}
+    volume: 1
+    pitchJitter: 0.08
+  - id: 16
+    clips:
+    - {fileID: 8300000, guid: a2e734943da27e3468321c7b8672942b, type: 3}
+    volume: 0.6
+    pitchJitter: 0.08
+  - id: 17
+    clips:
+    - {fileID: 8300000, guid: aa938f1283fd8de4ca9c9373c2b5c720, type: 3}
+    volume: 0.6
+    pitchJitter: 0.08
+  - id: 18
+    clips:
+    - {fileID: 8300000, guid: ac75006b04bf5aa419690f41ab9de75a, type: 3}
+    volume: 0.6
+    pitchJitter: 0.06
+  - id: 19
+    clips:
+    - {fileID: 8300000, guid: 35160674d57910b4191b79bd698ac4c6, type: 3}
+    - {fileID: 8300000, guid: 69d563adfa75c7547a19a5c666565833, type: 3}
+    - {fileID: 8300000, guid: d12cf9e02d00bcd47a8f4a60b4a10de0, type: 3}
+    volume: 0.6
+    pitchJitter: 0.1
+  - id: 20
+    clips:
+    - {fileID: 8300000, guid: 239e128ad43051246a26b80046dd64eb, type: 3}
+    volume: 0.45
+    pitchJitter: 0.05
+  - id: 21
+    clips:
+    - {fileID: 8300000, guid: 2ba727937670f95409d9ebfa86d735a4, type: 3}
+    volume: 0.55
+    pitchJitter: 0.06
+  - id: 22
+    clips:
+    - {fileID: 8300000, guid: 10e97608c1622c74f8a4325290af9380, type: 3}
+    volume: 0.6
+    pitchJitter: 0.08
+  - id: 23
+    clips:
+    - {fileID: 8300000, guid: 1dafda84c06158e4da072bd8eafe0176, type: 3}
+    - {fileID: 8300000, guid: a4e2880e268f952468660cfd43ef6715, type: 3}
+    - {fileID: 8300000, guid: 0b73518020897a443a5ab13a68a9c87a, type: 3}
+    - {fileID: 8300000, guid: f82080750a98cbb4cbeb4a65bc49aea8, type: 3}
+    volume: 0.45
+    pitchJitter: 0.18
+  music: {fileID: 8300000, guid: ef967b1751e5c714387fb6d0b7c98ee8, type: 3}
+  engineLoop: {fileID: 8300000, guid: 68d6541d3d73cdb448ed851777231aea, type: 3}
+  restaurantLoop: {fileID: 8300000, guid: 075b6fa3864eb614ab9b7e8b83181887, type: 3}
+  voices: 12
+  npcStepVoices: 4
+  musicLevel: 0.35
+  engineLevel: 0.45
+  restaurantLevel: 0.5
 --- !u!1 &1080710630
 GameObject:
   m_ObjectHideFlags: 0
@@ -30807,6 +30957,7 @@ GameObject:
   - component: {fileID: 1757652312}
   - component: {fileID: 1757652311}
   - component: {fileID: 1757652317}
+  - component: {fileID: 1757652318}
   m_Layer: 8
   m_Name: Player
   m_TagString: Untagged
@@ -30936,6 +31087,20 @@ NavMeshObstacle:
   m_CarveOnlyStationary: 1
   m_Center: {x: 0, y: 0.9, z: 0}
   m_TimeToStationary: 0.5
+--- !u!114 &1757652318
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1757652310}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f91ab920a9fc30e42b3495f142d6ca58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BusinessEmpire.Audio.FootstepAudio
+  strideLength: 0.75
+  volume: 0.35
 --- !u!1 &1765249138
 GameObject:
   m_ObjectHideFlags: 0

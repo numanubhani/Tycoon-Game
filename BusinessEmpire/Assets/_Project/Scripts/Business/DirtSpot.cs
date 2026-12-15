@@ -22,6 +22,7 @@ namespace BusinessEmpire.Business
 
         public void Clean()
         {
+            BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.Mop, transform.position);
             if (manager != null) manager.Remove(this);
             Destroy(gameObject);
         }

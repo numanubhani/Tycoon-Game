@@ -257,7 +257,11 @@ namespace BusinessEmpire.Customers
                 // Too expensive compared with the usual price? Some customers put it back.
                 if (UnityEngine.Random.value > inventory.BuyChance(wanted)) continue;
 
-                if (inventory.TryTakeFromShelf(wanted)) basket.Add(wanted);
+                if (inventory.TryTakeFromShelf(wanted))
+                {
+                    basket.Add(wanted);
+                    BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.ItemPick, transform.position + Vector3.up, 0.6f);
+                }
                 else if (account != null) account.RecordMissedSale(); // sold out
             }
         }

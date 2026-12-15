@@ -47,6 +47,7 @@ namespace BusinessEmpire.Inventory
 
             int placed = inventory.Restock(box.Product, box.Units);
             box.TakeUnits(placed);
+            if (placed > 0) BusinessEmpire.Audio.AudioManager.PlayAt(BusinessEmpire.Audio.Sfx.ShelfStock, transform.position);
             if (box.Units <= 0) who.Carry.ConsumeCarried();
         }
     }
