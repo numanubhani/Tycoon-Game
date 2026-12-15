@@ -8,11 +8,12 @@ using UnityEngine.AI;
 
 namespace BusinessEmpire.Restaurants
 {
-    public enum DinerState { WalkingIn, WaitingForTable, WalkingToTable, WaitingToOrder, WaitingForFood, Eating, Leaving, Exiting }
+    public enum DinerState { WalkingIn, WaitingForTable, WalkingToTable, WaitingToOrder, WaitingForFood, Eating, GoingToPay, WaitingToPay, Leaving, Exiting }
 
     /// <summary>
     /// A restaurant guest: walks in, takes a free table, orders (main, maybe fries, maybe a drink)
-    /// when a waiter comes, eats, pays and leaves. Waits too long anywhere = leaves unhappy.
+    /// when a waiter comes, eats, then pays at the billing counter and leaves. Waits too long = leaves unhappy
+    /// (waiting too long at the counter = walks out without paying).
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
     public class Diner : MonoBehaviour
@@ -21,6 +22,7 @@ namespace BusinessEmpire.Restaurants
         [SerializeField] float orderPatience = 60f;
         [SerializeField] float foodPatience = 150f;
         [SerializeField] Vector2 eatSeconds = new Vector2(20f, 35f);
+        [SerializeField] float payPatience = 70f;
         [Range(0f, 1f)] [SerializeField] float sideChance = 0.5f;
         [Range(0f, 1f)] [SerializeField] float drinkChance = 0.7f;
 
@@ -34,9 +36,14 @@ namespace BusinessEmpire.Restaurants
         Transform exit;
         float timer;
         bool ate;
+        BillingCounter counter;
+        float repath;
 
         public DinerState State { get; private set; }
         public bool WantsToOrder => State == DinerState.WaitingToOrder;
+
+        /// <summary>Standing at the front of the billing line, ready to pay.</summary>
+        public bool AtCounter { get; private set; }
         public event Action<Diner> Exited;
 
         void Awake()
@@ -59,6 +66,7 @@ namespace BusinessEmpire.Restaurants
             business = restaurant;
             exit = exitPoint;
             alerts = FindAnyObjectByType<AlertCenter>();
+            counter = business.GetComponentInChildren<BillingCounter>();
             agent.avoidancePriority = UnityEngine.Random.Range(30, 70);
             GoTo(DinerState.WalkingIn, business.Point(RestaurantPointType.Entrance));
         }
@@ -100,7 +108,12 @@ namespace BusinessEmpire.Restaurants
                 case DinerState.Eating:
                     FaceTable();
                     timer -= Time.deltaTime;
-                    if (timer <= 0f) Pay();
+                    if (timer <= 0f) FinishMeal();
+                    break;
+
+                case DinerState.GoingToPay:
+                case DinerState.WaitingToPay:
+                    UpdatePayLine();
                     break;
 
                 case DinerState.Leaving:
@@ -173,6 +186,59 @@ namespace BusinessEmpire.Restaurants
             timer = UnityEngine.Random.Range(eatSeconds.x, eatSeconds.y);
         }
 
+        /// <summary>Done eating: leave the table (dirty plates) and queue at the billing counter.</summary>
+        void FinishMeal()
+        {
+            ate = true;
+            if (table != null) table.GuestLeft(true);
+            table = null;
+            if (counter == null) { Pay(); return; }   // no counter in this restaurant: pay at the table
+            if (!counter.TryJoin(this)) { timer = 2f; return; }
+            State = DinerState.GoingToPay;
+            timer = payPatience;
+            repath = 0f;
+        }
+
+        void UpdatePayLine()
+        {
+            repath -= Time.deltaTime;
+            if (repath <= 0f)
+            {
+                repath = 0.4f;
+                Vector3 spot = counter.SpotFor(this);
+                if (agent.isOnNavMesh) agent.SetDestination(spot);
+            }
+            bool front = counter.Front == this;
+            AtCounter = front && !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.25f;
+            if (AtCounter) State = DinerState.WaitingToPay;
+            if (AtCounter)
+            {
+                Vector3 d = counter.CashierSpot.position - transform.position;
+                d.y = 0f;
+                if (d.sqrMagnitude > 0.01f) transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(d), 360f * Time.deltaTime);
+            }
+            timer -= Time.deltaTime;
+            if (timer <= 0f) WalkOutUnpaid();
+        }
+
+        /// <summary>Called by the billing counter when someone takes this guest's payment.</summary>
+        public void PayAtCounter()
+        {
+            AtCounter = false;
+            Pay();
+        }
+
+        void WalkOutUnpaid()
+        {
+            counter.Leave(this);
+            AtCounter = false;
+            speech.Say("Nobody at the counter... I'm leaving!", 2.5f);
+            if (business.Ledger != null) business.Ledger.RecordUnhappyGuest();
+            if (alerts != null) alerts.Post(AlertKind.Theft, $"Restaurant: a guest left WITHOUT PAYING ({Money.Format(order != null ? order.TotalCents : 0)}) - nobody was at the billing counter.", "rest-unpaid", 30f);
+            order = null;
+            Leave();
+        }
+
         void Pay()
         {
             ate = true;
@@ -209,6 +275,7 @@ namespace BusinessEmpire.Restaurants
         void OnDestroy()
         {
             if (table != null) table.GuestLeft(false);
+            if (counter != null) counter.Leave(this);
             if (order != null) { order.State = OrderState.Cancelled; order.Guest = null; if (business != null) business.RemoveOrder(order); }
         }
 

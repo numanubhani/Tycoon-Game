@@ -10,6 +10,8 @@ namespace BusinessEmpire.Restaurants
         KitchenPass,    // kitchen side of the window (chefs put food down)
         ManagerDesk,
         StaffDoor,      // back door: staff arrive here
-        WaiterPost      // where idle waiters stand
+        WaiterPost,     // where idle waiters stand
+        BillingCustomer,// guests pay here (the queue forms behind it)
+        BillingCashier  // behind the billing counter
     }
 }

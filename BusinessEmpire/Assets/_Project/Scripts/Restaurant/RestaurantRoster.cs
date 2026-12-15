@@ -8,8 +8,8 @@ using UnityEngine.AI;
 namespace BusinessEmpire.Restaurants
 {
     /// <summary>
-    /// Restaurant staff: Chef (cooks orders), Waiter (takes orders, serves, clears tables) and
-    /// Restaurant Manager (keeps the kitchen stocked). Separate from the grocery store's staff;
+    /// Restaurant staff: Chef (cooks orders), Waiter (takes orders, serves, clears tables, covers the
+    /// billing counter when there is no cashier), Cashier (billing counter) and Restaurant Manager (keeps the kitchen stocked). Separate from the grocery store's staff;
     /// salaries and hiring fees are booked in the restaurant report.
     /// </summary>
     public class RestaurantRoster : MonoBehaviour
@@ -127,6 +127,7 @@ namespace BusinessEmpire.Restaurants
             {
                 EmployeeRole.Chef => look.gameObject.AddComponent<ChefWorker>(),
                 EmployeeRole.Waiter => look.gameObject.AddComponent<WaiterWorker>(),
+                EmployeeRole.Cashier => look.gameObject.AddComponent<RestaurantCashierWorker>(),
                 _ => look.gameObject.AddComponent<RestaurantManagerWorker>()
             };
             w.Init(record, business, RoleDef(record.Role), look);

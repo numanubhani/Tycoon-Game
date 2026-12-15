@@ -332,14 +332,8 @@ namespace BusinessEmpire.UI
             switch (screen)
             {
                 case PhoneScreen.StoreManager:
-                    titleText.text = "Store Manager  ·  " + (app switch
-                    {
-                        PhoneApp.Report => "Business Report",
-                        PhoneApp.StockAndPrices => "Stock & Prices",
-                        PhoneApp.Orders => "Order Stock",
-                        _ => "Staff"
-                    });
-                    SetTabs((int)app, "Report", "Stock & Prices", "Orders", "Staff");
+                    titleText.text = "Store Manager";
+                    SetTabs((int)app, "Report", "Stock", "Orders", "Staff");
                     switch (app)
                     {
                         case PhoneApp.Report: BuildReport(); break;
@@ -532,14 +526,14 @@ namespace BusinessEmpire.UI
             hl.childControlWidth = hl.childControlHeight = true;
             hl.childForceExpandWidth = hl.childForceExpandHeight = true;
             reportTab = TabButton("Report", () => OnTab(0));
-            stockTab = TabButton("Stock & Prices", () => OnTab(1));
+            stockTab = TabButton("Stock", () => OnTab(1));
             ordersTab = TabButton("Orders", () => OnTab(2));
             staffTab = TabButton("Staff", () => OnTab(3));
 
             var viewport = new GameObject("Scroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect)).GetComponent<RectTransform>();
             viewport.SetParent(rt, false);
             Stretch(viewport, new Vector2(16f, 10f), new Vector2(-16f, -150f));
-            viewport.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.03f);
+            viewport.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
             scrollRect = viewport;
 
             content = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter)).GetComponent<RectTransform>();
@@ -549,8 +543,8 @@ namespace BusinessEmpire.UI
             content.pivot = new Vector2(0.5f, 1f);
             content.offsetMin = content.offsetMax = Vector2.zero;
             var vl = content.GetComponent<VerticalLayoutGroup>();
-            vl.padding = new RectOffset(14, 14, 10, 10);
-            vl.spacing = 6f;
+            vl.padding = new RectOffset(4, 4, 8, 16);
+            vl.spacing = 10f;
             vl.childControlWidth = vl.childControlHeight = true;
             vl.childForceExpandWidth = true;
             vl.childForceExpandHeight = false;
@@ -627,106 +621,260 @@ namespace BusinessEmpire.UI
             rt.offsetMax = new Vector2(-right, -top);
         }
 
-        // ---------------- Report ----------------
+        // =====================================================================
+        // Mobile UI kit: every app is built from these pieces, so all screens look
+        // the same: section titles, rounded cards, two-line list items with big
+        // buttons underneath. Sizes are designed for the upright phone; the office
+        // monitor uses the same layout with slightly larger text.
+        // =====================================================================
+
+        static readonly Color CardColor = new Color(0.12f, 0.14f, 0.19f);
+        static readonly Color SubText = new Color(0.62f, 0.68f, 0.78f);
+        static readonly Color Good = new Color(0.5f, 0.92f, 0.55f);
+        static readonly Color Bad = new Color(1f, 0.5f, 0.5f);
+        static readonly Color Warn = new Color(1f, 0.78f, 0.4f);
+        static readonly Color ButtonGrey = new Color(0.25f, 0.28f, 0.35f);
+        static readonly Color DangerRed = new Color(0.75f, 0.28f, 0.28f);
+
+        int FS(int size) => computerMode ? size + 3 : size;
+
+        static Func<Color> Fixed(Color c) => () => c;
+        static Func<Color> PlusMinus(Func<long> value) => () => value() >= 0 ? Good : Bad;
+
+        RectTransform VStack(Transform parent, string name, int padding, float spacing, Color? background)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(VerticalLayoutGroup));
+            go.transform.SetParent(parent, false);
+            if (background.HasValue)
+            {
+                var img = go.AddComponent<Image>();
+                img.sprite = roundedSprite;
+                img.type = roundedSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+                img.color = background.Value;
+            }
+            var v = go.GetComponent<VerticalLayoutGroup>();
+            v.padding = new RectOffset(padding, padding, padding, padding);
+            v.spacing = spacing;
+            v.childControlWidth = v.childControlHeight = true;
+            v.childForceExpandWidth = true;
+            v.childForceExpandHeight = false;
+            return (RectTransform)go.transform;
+        }
+
+        RectTransform HStack(Transform parent, float spacing, float minHeight = 0f)
+        {
+            var go = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var h = go.GetComponent<HorizontalLayoutGroup>();
+            h.spacing = spacing;
+            h.childAlignment = TextAnchor.MiddleLeft;
+            h.childControlWidth = h.childControlHeight = true;
+            h.childForceExpandWidth = false;
+            h.childForceExpandHeight = false;
+            if (minHeight > 0f) go.GetComponent<LayoutElement>().minHeight = minHeight;
+            return (RectTransform)go.transform;
+        }
+
+        Text Label(Transform parent, string text, int size, Color color, bool bold = false, TextAnchor align = TextAnchor.MiddleLeft, bool flexible = false, bool wrap = true)
+        {
+            var go = new GameObject("Text", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = FS(size);
+            t.color = color;
+            t.text = text;
+            t.alignment = align;
+            t.supportRichText = true;
+            t.raycastTarget = false;
+            t.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            t.horizontalOverflow = wrap ? HorizontalWrapMode.Wrap : HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            if (flexible) go.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            return t;
+        }
+
+        Text LiveLabel(Transform parent, Func<string> value, int size, Func<Color> color, bool bold = false, TextAnchor align = TextAnchor.MiddleLeft, bool flexible = false, bool wrap = true)
+        {
+            var t = Label(parent, value(), size, color(), bold, align, flexible, wrap);
+            liveTexts.Add((t, () => { t.color = color(); return value(); }));
+            return t;
+        }
+
+        void SectionTitle(string text)
+        {
+            var t = Label(content, text.ToUpperInvariant(), 20, SubText, bold: true);
+            t.GetComponent<LayoutElement>().minHeight = 34f;
+            t.alignment = TextAnchor.LowerLeft;
+        }
+
+        RectTransform Card() => VStack(content, "Card", 16, 8, CardColor);
+
+        /// <summary>A label on the left and a value on the right (values refresh twice a second).</summary>
+        void Stat(RectTransform card, string label, Func<string> value, Func<Color> color = null, bool bold = false)
+        {
+            var row = HStack(card, 12f, 36f);
+            Label(row, label, bold ? 24 : 22, bold ? Color.white : SubText, bold, TextAnchor.MiddleLeft, flexible: true);
+            LiveLabel(row, value, bold ? 26 : 23, color ?? Fixed(Color.white), bold, TextAnchor.MiddleRight, wrap: false);
+        }
+
+        /// <summary>Two-line list item: title + value on top, details below. Add buttons with Actions().</summary>
+        RectTransform Item(string title, Func<string> right = null, Func<Color> rightColor = null, Func<string> subtitle = null, Color? titleColor = null)
+        {
+            var card = Card();
+            var top = HStack(card, 12f, 34f);
+            Label(top, title, 25, titleColor ?? Color.white, bold: true, flexible: true);
+            if (right != null) LiveLabel(top, right, 24, rightColor ?? Fixed(Color.white), true, TextAnchor.MiddleRight, wrap: false);
+            if (subtitle != null) LiveLabel(card, subtitle, 21, Fixed(SubText));
+            return card;
+        }
+
+        RectTransform Actions(RectTransform card) => HStack(card, 10f, 56f);
+
+        Button Btn(RectTransform parent, string label, Action onClick, Color? color = null, float width = 0f, float height = 56f)
+        {
+            var go = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = roundedSprite;
+            img.type = roundedSprite != null ? Image.Type.Sliced : Image.Type.Simple;
+            img.color = color ?? Accent;
+            var le = go.GetComponent<LayoutElement>();
+            le.minHeight = le.preferredHeight = height;
+            if (width > 0f) { le.minWidth = le.preferredWidth = width; }
+            else le.flexibleWidth = 1f;
+            var button = go.GetComponent<Button>();
+            button.onClick.AddListener(() => onClick());
+            var t = MakeText(go.transform, "Label", label, FS(23), Color.white, TextAnchor.MiddleCenter);
+            Stretch(t.rectTransform, new Vector2(8f, 0f), new Vector2(-8f, 0f));
+            t.fontStyle = FontStyle.Bold;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            return button;
+        }
+
+        Button PrimaryButton(string label, Action onClick, Color? color = null)
+        {
+            var row = HStack(content, 10f, 64f);
+            return Btn(row, label, onClick, color, 0f, 64f);
+        }
+
+        void Note(string text) => Label(content, text, 21, SubText);
+
+        void ShowFeedback()
+        {
+            if (string.IsNullOrEmpty(feedback)) return;
+            var card = VStack(content, "Feedback", 14, 4, new Color(0.3f, 0.24f, 0.1f));
+            Label(card, feedback, 22, Warn);
+        }
+
+        /// <summary>A big status line at the top of an app.</summary>
+        void Banner(Func<string> text, Func<Color> color)
+        {
+            var card = Card();
+            LiveLabel(card, text, 26, color, bold: true);
+        }
+
+        static string Skills(EmployeeRecord e) => $"Speed {e.Efficiency}/5 · Service {e.CustomerService}/5 · Reliability {e.Reliability}/5 · {e.ExperienceYears} yrs";
+
+        static string FormatTime(float seconds)
+        {
+            int s = Mathf.CeilToInt(seconds);
+            return $"{s / 60}:{s % 60:00}";
+        }
+
+        // ---------------- Store Manager: Report ----------------
 
         void BuildReport()
         {
-            if (account == null) { Heading("No business account found."); return; }
+            if (account == null) { Note("No business account found."); return; }
+            Banner(() => clock != null
+                ? $"Day {account.Day}  ·  {clock.TimeText}  ·  {(clock.IsStoreOpen ? "OPEN until 21:00" : clock.IsDayOver ? "Day over" : clock.HasOpenedToday ? "Closed" : "Not open yet")}"
+                : $"Day {account.Day}", () => clock != null && clock.IsStoreOpen ? Good : Warn);
 
-            Heading(() => clock != null
-                ? $"Today - Day {account.Day}   {clock.TimeText}   {(clock.IsStoreOpen ? "open until 21:00" : "closed")}"
-                : $"Today - Day {account.Day}");
+            SectionTitle("Sales today");
+            var sales = Card();
+            Stat(sales, "Customers served", () => account.Today.SalesCount.ToString());
+            Stat(sales, "Revenue", () => Money.Format(account.Today.RevenueCents), bold: true);
+            Stat(sales, "Cash", () => Money.Format(account.Today.CashCents));
+            Stat(sales, "Card", () => Money.Format(account.Today.CardCents));
+            Stat(sales, "Mobile NFC", () => Money.Format(account.Today.NfcCents));
+            Stat(sales, "Supplies sold to restaurant", () => account.Today.SuppliedToRestaurantCents > 0 ? Money.Format(account.Today.SuppliedToRestaurantCents) : "-");
 
-            ReportLine("Sales", () => account.Today.SalesCount.ToString());
-            ReportLine("Revenue", () => Money.Format(account.Today.RevenueCents));
-            ReportLine("   Cash / Card / Mobile NFC", () =>
-                $"{Money.Format(account.Today.CashCents)} / {Money.Format(account.Today.CardCents)} / {Money.Format(account.Today.NfcCents)}");
-            ReportLine("Cost of goods sold", () => "- " + Money.Format(account.Today.CostOfGoodsCents));
-            ReportLine("Gross profit", () => Money.Format(account.Today.GrossProfitCents), bold: true);
-            ReportLine("Rent", () => "- " + Money.Format(account.Today.RentCents) + RentHint());
-            ReportLine("Electricity", () => "- " + Money.Format(account.Today.ElectricityCents) + ElectricityHint());
-            ReportLine("Salaries", () => "- " + Money.Format(account.Today.SalariesCents) + SalaryHint());
-            ReportLine("Hiring fees", () => "- " + Money.Format(account.Today.HiringFeesCents));
-            ReportLine("Mission rewards", () => "+ " + Money.Format(account.Today.OtherIncomeCents));
-            ReportLine("Supplies sold to your restaurant", () => account.Today.SuppliedToRestaurantCents > 0
-                ? $"+ {Money.Format(account.Today.SuppliedToRestaurantCents)}  (profit {Money.Format(account.Today.SuppliedToRestaurantCents - account.Today.SuppliedCostCents)})" : "-");
-            ReportLine("Stolen goods (shrinkage)", () => "- " + Money.Format(account.Today.TheftLossCents),
-                color: () => account.Today.TheftLossCents > 0 ? new Color(1f, 0.5f, 0.5f) : Color.white);
-            ReportLine("Net profit", () => Money.Format(account.Today.NetProfitCents), bold: true,
-                color: () => account.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
-            ReportLine("Stock purchased (cash spent)", () => Money.Format(account.Today.StockPurchasesCents));
-            ReportLine("Missed sales (sold out)", () => account.Today.MissedSales.ToString(),
-                color: () => account.Today.MissedSales > 0 ? new Color(1f, 0.75f, 0.4f) : Color.white);
-            ReportLine("Shoplifters", () => $"{account.Today.Thefts} got away  ·  {account.Today.ThievesCaught} caught",
-                color: () => account.Today.Thefts > 0 ? new Color(1f, 0.6f, 0.5f) : Color.white);
-            ReportLine("Average wait at the till", () => account.Today.TillWaitCount > 0
-                ? $"{account.Today.AverageTillWaitSeconds:0} s  ({account.Today.TillWaitCount} customers)" : "-",
-                color: () => account.Today.AverageTillWaitSeconds > 40f ? new Color(1f, 0.75f, 0.4f) : Color.white);
-            ReportLine("Store balance", () => Money.Format(account.BalanceCents), bold: true);
+            SectionTitle("Costs today");
+            var costs = Card();
+            Stat(costs, "Cost of goods sold", () => "-" + Money.Format(account.Today.CostOfGoodsCents));
+            Stat(costs, "Rent", () => account.Today.RentCents > 0 ? "-" + Money.Format(account.Today.RentCents) : $"{Money.Format(Bookkeeping != null ? Bookkeeping.RentPerDayCents : 0)} at day end", Fixed(SubText));
+            Stat(costs, "Electricity", () => account.Today.ElectricityCents > 0 ? "-" + Money.Format(account.Today.ElectricityCents) : $"{Money.Format(Bookkeeping != null ? Bookkeeping.ElectricityPerDayCents : 0)} at day end", Fixed(SubText));
+            Stat(costs, "Salaries", () => account.Today.SalariesCents > 0 ? "-" + Money.Format(account.Today.SalariesCents) : $"{Money.Format(roster != null ? roster.TotalDailySalariesCents : 0)} at day end", Fixed(SubText));
+            Stat(costs, "Hiring fees", () => "-" + Money.Format(account.Today.HiringFeesCents));
+            Stat(costs, "Stolen goods", () => "-" + Money.Format(account.Today.TheftLossCents), () => account.Today.TheftLossCents > 0 ? Bad : Color.white);
+
+            SectionTitle("Result");
+            var result = Card();
+            Stat(result, "Gross profit", () => Money.Format(account.Today.GrossProfitCents));
+            Stat(result, "Mission rewards", () => "+" + Money.Format(account.Today.OtherIncomeCents));
+            Stat(result, "Net profit", () => Money.Format(account.Today.NetProfitCents), PlusMinus(() => account.Today.NetProfitCents), bold: true);
+            Stat(result, "Balance", () => Money.Format(account.BalanceCents), bold: true);
+
+            SectionTitle("Store health");
+            var health = Card();
+            Stat(health, "Missed sales (sold out)", () => account.Today.MissedSales.ToString(), () => account.Today.MissedSales > 0 ? Warn : Color.white);
+            Stat(health, "Average wait at the till", () => account.Today.TillWaitCount > 0 ? $"{account.Today.AverageTillWaitSeconds:0} s" : "-",
+                () => account.Today.AverageTillWaitSeconds > 40f ? Warn : Color.white);
+            Stat(health, "Shoplifters (got away / caught)", () => $"{account.Today.Thefts} / {account.Today.ThievesCaught}", () => account.Today.Thefts > 0 ? Bad : Color.white);
             if (cleanliness != null)
-                ReportLine("Store cleanliness", () => $"{cleanliness.Cleanliness * 100f:0}%  ({cleanliness.Spots.Count} spills)",
-                    color: () => cleanliness.Cleanliness >= 0.7f ? Color.white : new Color(1f, 0.75f, 0.4f));
-            if (roster != null)
-                ReportLine("Staff", () => $"{roster.Staff.Count} employees  ·  {Money.Format(roster.TotalDailySalariesCents)}/day");
+                Stat(health, "Cleanliness", () => $"{cleanliness.Cleanliness * 100f:0}%  ({cleanliness.Spots.Count} spills)", () => cleanliness.Cleanliness >= 0.7f ? Color.white : Warn);
+            if (roster != null) Stat(health, "Staff", () => $"{roster.Staff.Count}  ·  {Money.Format(roster.TotalDailySalariesCents)}/day");
 
-            if (clock != null)
-                ButtonRow("Close the store early", 420f, () => clock.CloseStore());
-            if (flow != null)
-                ButtonRow("Save game", 300f, () => { feedback = flow.SaveNow() ? "Game saved." : "Could not save."; Rebuild(); });
-            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+            ShowFeedback();
+            if (clock != null && clock.IsStoreOpen) PrimaryButton("Close the store early", () => { clock.CloseStore(); Rebuild(); }, DangerRed);
+            if (flow != null) PrimaryButton("Save game", () => { feedback = flow.SaveNow() ? "Game saved." : "Could not save."; Rebuild(); }, ButtonGrey);
 
             if (account.PastDays.Count > 0)
             {
-                Spacer();
-                Heading("Previous days");
+                SectionTitle("Previous days");
                 for (int i = account.PastDays.Count - 1; i >= 0; i--)
                 {
                     var d = account.PastDays[i];
-                    ReportLine($"Day {d.Day}  ·  {d.SalesCount} sales",
-                        () => $"revenue {Money.Format(d.RevenueCents)}  ·  net {Money.Format(d.NetProfitCents)}  ·  balance {Money.Format(d.ClosingBalanceCents)}");
+                    Item($"Day {d.Day}", () => Money.Format(d.NetProfitCents), PlusMinus(() => d.NetProfitCents),
+                        () => $"{d.SalesCount} sales · revenue {Money.Format(d.RevenueCents)} · balance {Money.Format(d.ClosingBalanceCents)}");
                 }
             }
         }
 
         BusinessDay Bookkeeping => account != null ? account.GetComponent<BusinessDay>() : null;
-        string RentHint() => Bookkeeping != null && account.Today.RentCents == 0 ? $"  (charged at day end: {Money.Format(Bookkeeping.RentPerDayCents)})" : string.Empty;
-        string SalaryHint() => roster != null && account.Today.SalariesCents == 0 && roster.TotalDailySalariesCents > 0
-            ? $"  (day end: {Money.Format(roster.TotalDailySalariesCents)})" : string.Empty;
 
-        string ElectricityHint() => Bookkeeping != null && account.Today.ElectricityCents == 0 ? $"  (day end: {Money.Format(Bookkeeping.ElectricityPerDayCents)})" : string.Empty;
-
-        // ---------------- Stock & prices ----------------
+        // ---------------- Store Manager: Stock & prices ----------------
 
         void BuildStock()
         {
-            if (inventory == null || inventory.Catalog == null) { Heading("No inventory found."); return; }
-            Heading("Shelf / storage stock. Tap - / + to change your price by 10c.");
+            if (inventory == null || inventory.Catalog == null) { Note("No inventory found."); return; }
+            Note("Shelf and storage stock for every product. Change your price in 10c steps - higher prices mean fewer buyers.");
             foreach (var product in inventory.Catalog.Products)
             {
                 if (product == null) continue;
                 var p = product;
-                var row = Row(64f);
-                AddText(row, p.DisplayName, 28, Color.white, flexible: true);
-                AddLiveText(row, () => $"Shelf {inventory.GetShelfStock(p)}/{p.ShelfCapacity}   Storage {inventory.GetBackroomStock(p)}", 26, 330f,
-                    () => inventory.GetShelfStock(p) == 0 ? new Color(1f, 0.5f, 0.5f) : new Color(0.85f, 0.88f, 0.92f));
-                AddLiveText(row, () => $"{Money.Format(inventory.GetSellPrice(p))}  (cost {Money.Format(p.CostCents)})", 26, 300f,
-                    () => inventory.GetSellPrice(p) > p.PriceCents ? new Color(1f, 0.8f, 0.45f) : new Color(0.6f, 0.95f, 0.6f));
-                AddButton(row, "-", 70f, () => inventory.SetSellPrice(p, inventory.GetSellPrice(p) - 10));
-                AddButton(row, "+", 70f, () => inventory.SetSellPrice(p, inventory.GetSellPrice(p) + 10));
+                var card = Item(p.DisplayName,
+                    () => Money.Format(inventory.GetSellPrice(p)),
+                    () => inventory.GetSellPrice(p) > p.PriceCents ? Warn : inventory.GetSellPrice(p) < p.PriceCents ? Good : Color.white,
+                    () => $"Shelf {inventory.GetShelfStock(p)}/{p.ShelfCapacity}  ·  Storage {inventory.GetBackroomStock(p)}  ·  cost {Money.Format(p.CostCents)}" +
+                          (inventory.GetShelfStock(p) == 0 ? "  ·  <color=#FF8080>shelf empty</color>" : string.Empty));
+                var a = Actions(card);
+                Btn(a, "- 10c", () => inventory.SetSellPrice(p, inventory.GetSellPrice(p) - 10), ButtonGrey);
+                Btn(a, "+ 10c", () => inventory.SetSellPrice(p, inventory.GetSellPrice(p) + 10), ButtonGrey);
             }
         }
 
-        // ---------------- Orders ----------------
+        // ---------------- Store Manager: Orders ----------------
 
         void BuildOrders()
         {
-            if (supplier == null || inventory == null) { Heading("No supplier service found."); return; }
-
-            Heading(() => $"Balance {Money.Format(account != null ? account.BalanceCents : 0)}   ·   delivery to the storage room in about {supplier.DeliverySeconds:0} s");
-            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
-
+            if (supplier == null || inventory == null) { Note("No supplier found."); return; }
+            Banner(() => $"Balance {Money.Format(account != null ? account.BalanceCents : 0)}", Fixed(Color.white));
+            Note($"Cases are delivered by truck to the back alley in about {supplier.DeliverySeconds:0} s.");
+            ShowFeedback();
             long everything = supplier.OneOfEverythingCostCents(inventory.Catalog);
-            ButtonRow($"Order 1 case of everything  ({Money.Format(everything)})", 620f, () =>
+            PrimaryButton($"Order 1 case of everything  ·  {Money.Format(everything)}", () =>
             {
                 feedback = supplier.TryOrderOneOfEverything(inventory.Catalog)
                     ? $"Ordered 1 case of every product for {Money.Format(everything)}. The truck is on its way."
@@ -736,26 +884,23 @@ namespace BusinessEmpire.UI
 
             if (supplier.Pending.Count > 0)
             {
+                SectionTitle("On the way");
+                var card = Card();
                 foreach (var delivery in supplier.Pending)
                 {
                     var d = delivery;
-                    var row = Row(52f);
-                    AddLiveText(row, () => $"On the way: {d.Product.DisplayName} x{d.Cases} case(s)  -  {FormatTime(d.SecondsLeft)}", 26,
-                        () => new Color(1f, 0.85f, 0.5f), 0f, flexible: true);
+                    Stat(card, $"{d.Product.DisplayName} x{d.Cases}", () => FormatTime(d.SecondsLeft), Fixed(Warn));
                 }
-                Spacer();
             }
 
+            SectionTitle("Order cases");
             foreach (var product in inventory.Catalog.Products)
             {
                 if (product == null) continue;
                 var p = product;
-                var row = Row(64f);
-                AddText(row, p.DisplayName, 28, Color.white, flexible: true);
-                AddLiveText(row, () => $"Shelf {inventory.GetShelfStock(p)}  Storage {inventory.GetBackroomStock(p)}", 26, 270f,
-                    () => inventory.GetShelfStock(p) + inventory.GetBackroomStock(p) == 0 ? new Color(1f, 0.5f, 0.5f) : new Color(0.85f, 0.88f, 0.92f));
-                AddText(row, $"case of {p.UnitsPerCase}  {Money.Format(p.CaseCostCents)}", 26, new Color(0.85f, 0.88f, 0.92f), width: 290f);
-                AddButton(row, "Order", 130f, () =>
+                var card = Item(p.DisplayName, () => Money.Format(p.CaseCostCents), Fixed(Color.white),
+                    () => $"Case of {p.UnitsPerCase}  ·  Shelf {inventory.GetShelfStock(p)}  ·  Storage {inventory.GetBackroomStock(p)}");
+                Btn(Actions(card), "Order 1 case", () =>
                 {
                     feedback = supplier.TryOrder(p)
                         ? $"Ordered 1 case of {p.DisplayName} for {Money.Format(p.CaseCostCents)}."
@@ -765,59 +910,51 @@ namespace BusinessEmpire.UI
             }
         }
 
-        // ---------------- Staff ----------------
+        // ---------------- Store Manager: Staff ----------------
 
         void BuildStaff()
         {
-            if (roster == null) { Heading("No staff system found."); return; }
+            if (roster == null) { Note("No staff system found."); return; }
+            var summary = Card();
+            Stat(summary, "Employees", () => roster.Staff.Count.ToString());
+            Stat(summary, "Salaries per day", () => Money.Format(roster.TotalDailySalariesCents), bold: true);
+            ShowFeedback();
 
-            Heading(() => $"Your staff: {roster.Staff.Count}   ·   salaries {Money.Format(roster.TotalDailySalariesCents)} per day (paid at day end)");
-            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
-
-            if (roster.Staff.Count == 0) Heading("Nobody hired yet - pick candidates below.");
+            SectionTitle("Your staff");
+            if (roster.Staff.Count == 0) Note("Nobody hired yet - pick someone from the candidates below.");
             foreach (var employee in roster.Staff)
             {
                 var e = employee;
                 var role = roster.RoleDef(e.Role);
-                var row = Row(64f);
-                AddText(row, $"{e.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
-                AddLiveText(row, () => WorkerStatus(e), 24, () => new Color(0.85f, 0.88f, 0.92f), 0f, flexible: true);
-                AddText(row, $"{Money.Format(e.DailySalaryCents)}/day", 26, Color.white, width: 170f);
-                AddButton(row, "Fire", 110f, () => { roster.Fire(e); feedback = $"{e.Name} was let go."; Rebuild(); });
+                var card = Item(e.Name, () => $"{Money.Format(e.DailySalaryCents)}/day", Fixed(Color.white),
+                    () => $"{role.DisplayName}  ·  {WorkerStatus(e)}", role.UniformColor);
+                Btn(Actions(card), "Fire", () => { roster.Fire(e); feedback = $"{e.Name} was let go."; Rebuild(); }, DangerRed);
             }
 
-            Spacer();
-            Heading("Candidates   (skills 1-5: Speed / Service / Reliability)");
+            SectionTitle("Candidates");
             foreach (var candidate in roster.Candidates)
             {
                 var c = candidate;
                 var role = roster.RoleDef(c.Role);
-                var row = Row(64f);
-                AddText(row, $"{c.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
-                AddText(row, $"{Stars(c.Efficiency)} / {Stars(c.CustomerService)} / {Stars(c.Reliability)}   {c.ExperienceYears} yrs", 24,
-                    new Color(0.85f, 0.88f, 0.92f), flexible: true);
-                AddText(row, $"{Money.Format(c.DailySalaryCents)}/day\nfee {Money.Format(role.HiringFeeCents)}", 22, Color.white, width: 170f);
+                if (role == null) continue;
                 bool locked = !roster.IsRoleUnlocked(c.Role);
                 bool full = roster.CountOf(c.Role) >= role.MaxPerStore;
-                AddButton(row, locked ? "Locked" : full ? "Full" : "Hire", 120f, () =>
+                var card = Item(c.Name, () => $"{Money.Format(c.DailySalaryCents)}/day", Fixed(Color.white),
+                    () => $"{role.DisplayName}  ·  {Skills(c)}", role.UniformColor);
+                string label = locked ? $"Locked - {roster.LockedReason(c.Role)}" : full ? $"Full ({role.MaxPerStore} max)" : $"Hire  ·  fee {Money.Format(role.HiringFeeCents)}";
+                Btn(Actions(card), label, () =>
                 {
-                    feedback = roster.Hire(c)
-                        ? $"Hired {c.Name} as {role.DisplayName} (fee {Money.Format(role.HiringFeeCents)}). They are on their way in."
-                        : roster.LastHireError;
+                    feedback = roster.Hire(c) ? $"Hired {c.Name} as {role.DisplayName}. They are on their way in." : roster.LastHireError;
                     Rebuild();
-                });
+                }, locked || full ? ButtonGrey : (Color?)null);
             }
-            ButtonRow("New candidates", 300f, () => { roster.RefreshCandidates(); feedback = "New candidates are in."; Rebuild(); });
+            PrimaryButton("New candidates", () => { roster.RefreshCandidates(); feedback = "New candidates are in."; Rebuild(); }, ButtonGrey);
 
             if (roster.Notes.Count > 0)
             {
-                Spacer();
-                Heading("Staff notes");
-                foreach (var note in roster.Notes)
-                {
-                    var row = Row(46f);
-                    AddText(row, note, 24, new Color(0.85f, 0.88f, 0.92f), flexible: true);
-                }
+                SectionTitle("Staff notes");
+                var notes = Card();
+                foreach (var n in roster.Notes) Label(notes, n, 21, SubText);
             }
         }
 
@@ -828,60 +965,50 @@ namespace BusinessEmpire.UI
             return "-";
         }
 
-        static string Stars(int n) => new string('*', n) + new string('.', 5 - n);
-
-        // ---------------- Missions app ----------------
+        // ---------------- Missions ----------------
 
         void BuildMissions()
         {
-            Heading(() => clock != null ? $"Day {clock.Day}   ·   {clock.TimeText}" : "Today");
+            Banner(() => clock != null ? $"Day {clock.Day}  ·  {clock.TimeText}" : "Today", Fixed(Color.white));
             if (guide != null && !guide.IsDone)
             {
-                Heading($"First day guide  -  step {(int)guide.Step + 1} of {(int)GuideStep.Done}");
-                var row = Row(56f);
-                AddLiveText(row, () => guide.Title, 30, () => new Color(1f, 0.85f, 0.4f), 0f, flexible: true, bold: true);
-                var hint = Row(90f);
-                AddLiveText(hint, () => guide.Hint, 26, () => new Color(0.85f, 0.88f, 0.92f), 0f, flexible: true);
-                Spacer();
+                SectionTitle($"First day guide  ·  step {(int)guide.Step + 1} of {(int)GuideStep.Done}");
+                var card = Card();
+                LiveLabel(card, () => guide.Title, 26, Fixed(Warn), bold: true);
+                LiveLabel(card, () => guide.Hint, 22, Fixed(Color.white));
             }
-
             if (restaurant != null && !restaurant.Owned && account != null)
             {
-                Heading("Big goal");
-                var goal = Row(56f);
-                AddLiveText(goal, () => $"Buy {restaurant.DisplayName}: {Money.Format(account.BalanceCents)} of {Money.Format(restaurant.PurchasePriceCents)}  ({Mathf.Clamp01((float)account.BalanceCents / restaurant.PurchasePriceCents) * 100f:0}%)",
-                    28, () => new Color(1f, 0.85f, 0.4f), 0f, flexible: true);
-                Spacer();
+                SectionTitle("Big goal");
+                Item($"Buy {restaurant.DisplayName}",
+                    () => $"{Mathf.Clamp01((float)account.BalanceCents / restaurant.PurchasePriceCents) * 100f:0}%",
+                    () => restaurant.CanAffordPurchase ? Good : Warn,
+                    () => $"{Money.Format(account.BalanceCents)} of {Money.Format(restaurant.PurchasePriceCents)}");
             }
-            Heading("Today's missions");
+            SectionTitle("Today's missions");
             if (missions == null || missions.Missions.Count == 0)
             {
-                Heading(guide != null && !guide.IsDone ? "Daily missions start after the first-day guide." : "No missions today - they start tomorrow morning.");
+                Note(guide != null && !guide.IsDone ? "Daily missions start after the first-day guide." : "No missions today - new ones arrive every morning.");
                 return;
             }
             foreach (var mission in missions.Missions)
             {
                 var m = mission;
-                var row = Row(64f);
-                AddLiveText(row, () => m.Completed ? "DONE" : m.Failed ? "MISSED" : "...", 26,
-                    () => m.Completed ? new Color(0.5f, 0.95f, 0.5f) : m.Failed ? new Color(1f, 0.5f, 0.5f) : new Color(1f, 0.85f, 0.4f), 130f, bold: true);
-                AddLiveText(row, () => MissionManager.Describe(m), 26, () => Color.white, 0f, flexible: true);
+                Item(m.Title, () => m.Completed ? "DONE" : m.Failed ? "MISSED" : $"+{Money.Format(m.RewardCents)}",
+                    () => m.Completed ? Good : m.Failed ? Bad : Warn, () => MissionManager.Describe(m));
             }
-            Spacer();
-            Heading("Rewards are paid into the store account when a mission is done.");
+            Note("Rewards are paid into your account as soon as a mission is done.");
         }
 
-        // ---------------- Map app ----------------
+        // ---------------- Map ----------------
 
         void BuildMap()
         {
-            if (travel == null) { Heading("No map in this scene."); return; }
-
-            var row = Row(Portrait ? 270f : 420f, false);
-            var mapBg = MakeImage("Map", row, roundedSprite, new Color(0.2f, 0.36f, 0.22f));
-            var mapLe = mapBg.gameObject.AddComponent<LayoutElement>();
-            if (Portrait) mapLe.flexibleWidth = 1f;
-            else mapLe.preferredWidth = 840f;
+            if (travel == null) { Note("No map in this city."); return; }
+            var card = VStack(content, "MapCard", 8, 0, CardColor);
+            var mapBg = MakeImage("Map", card, roundedSprite, new Color(0.2f, 0.36f, 0.22f));
+            var le = mapBg.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = le.minHeight = computerMode ? 440f : 290f;
             var mapRt = mapBg.rectTransform;
             if (cityMap != null)
             {
@@ -893,44 +1020,38 @@ namespace BusinessEmpire.UI
                 var p = travel.Point(d);
                 if (p == null) continue;
                 var marker = MapDot(mapRt, d == TravelDestination.Home ? "H" : d == TravelDestination.Restaurant ? "R" : "S",
-                    d == TravelDestination.Home ? new Color(0.35f, 0.65f, 1f) : d == TravelDestination.Restaurant ? new Color(0.95f, 0.5f, 0.15f) : new Color(0.3f, 0.85f, 0.4f), 44f, roundedSprite);
+                    d == TravelDestination.Home ? new Color(0.35f, 0.65f, 1f) : d == TravelDestination.Restaurant ? new Color(0.95f, 0.5f, 0.15f) : new Color(0.3f, 0.85f, 0.4f), 40f, roundedSprite);
                 PlaceOnMap(marker, p.transform.position);
             }
             if (travel.Car != null)
             {
-                var car = MapDot(mapRt, "", new Color(1f, 0.6f, 0.2f), 22f, roundedSprite);
+                var car = MapDot(mapRt, "", new Color(1f, 0.6f, 0.2f), 20f, roundedSprite);
                 liveActions.Add(() => PlaceOnMap(car, travel.Car.transform.position));
             }
-            var you = MapDot(mapRt, "", Color.white, 26f, knobSprite);
+            var you = MapDot(mapRt, "", Color.white, 24f, knobSprite);
             liveActions.Add(() => PlaceOnMap(you, travel.PlayerPosition));
+            Label(card, "  <color=#59A6FF>H</color> Home    <color=#4DD966>S</color> Grocery store    <color=#F28026>R</color> Restaurant    <color=#FF9933>■</color> Car    ● You", 20, SubText);
 
-            var legend = AddText(Portrait ? Row(230f, false) : row, "", 26, new Color(0.85f, 0.88f, 0.92f), flexible: true);
-            legend.text = "<b>Map</b>\n\n<color=#59A6FF>H</color>  Home\n<color=#4DD966>S</color>  Your grocery store\n<color=#F28026>R</color>  Tycoon Burger (restaurant)\n<color=#FF9933>■</color>  Your car\n<color=#FFFFFF>●</color>  You\n\n" +
-                          $"Fast travel takes {travel.FastTravelMinutes:0} min of game time and brings your car with you.";
-            legend.alignment = TextAnchor.UpperLeft;
-            legend.verticalOverflow = VerticalWrapMode.Overflow;
-
-            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+            ShowFeedback();
+            SectionTitle("Places");
             foreach (TravelDestination d in Enum.GetValues(typeof(TravelDestination)))
             {
                 var p = travel.Point(d);
                 if (p == null) continue;
                 var dest = d;
-                var line = Row(70f);
-                AddText(line, p.DisplayName, 30, Color.white, width: 330f).fontStyle = FontStyle.Bold;
-                AddLiveText(line, () =>
-                {
-                    if (travel.IsPlayerAt(dest)) return "You are here";
-                    string dist = $"{travel.DistanceTo(dest):0} m away";
-                    return travel.HasVisited(dest) ? dist : dist + "   ·   drive there once to unlock fast travel";
-                }, 26, () => new Color(0.85f, 0.88f, 0.92f), 0f, flexible: true);
+                var item = Item(p.DisplayName,
+                    () => travel.IsPlayerAt(dest) ? "You are here" : $"{travel.DistanceTo(dest):0} m",
+                    () => travel.IsPlayerAt(dest) ? Good : Color.white,
+                    () => travel.IsPlayerAt(dest) ? "You are here." : travel.HasVisited(dest)
+                        ? $"Fast travel takes {travel.FastTravelMinutes:0} min and brings your car."
+                        : "Drive or walk there once to unlock fast travel.");
                 if (travel.HasVisited(dest))
                 {
-                    var go = AddButton(line, "Fast travel", 220f, () =>
+                    var go = Btn(Actions(item), "Fast travel", () =>
                     {
                         if (travel.FastTravel(dest)) Close();
                         else { travel.CanFastTravel(dest, out string why); feedback = why; Rebuild(); }
-                    }).gameObject;
+                    }).transform.parent.gameObject;
                     liveActions.Add(() => go.SetActive(!travel.IsPlayerAt(dest)));
                 }
             }
@@ -941,10 +1062,8 @@ namespace BusinessEmpire.UI
             var img = MakeImage("Rect", map, null, color);
             img.raycastTarget = false;
             var rt = img.rectTransform;
-            Vector2 min = cityMap.Normalize(new Vector3(worldRect.x, 0f, worldRect.y));
-            Vector2 max = cityMap.Normalize(new Vector3(worldRect.z, 0f, worldRect.w));
-            rt.anchorMin = min;
-            rt.anchorMax = max;
+            rt.anchorMin = cityMap.Normalize(new Vector3(worldRect.x, 0f, worldRect.y));
+            rt.anchorMax = cityMap.Normalize(new Vector3(worldRect.z, 0f, worldRect.w));
             rt.offsetMin = rt.offsetMax = Vector2.zero;
         }
 
@@ -956,7 +1075,7 @@ namespace BusinessEmpire.UI
             rt.sizeDelta = new Vector2(size, size);
             if (!string.IsNullOrEmpty(label))
             {
-                var t = MakeText(rt, "Label", label, 28, Color.white, TextAnchor.MiddleCenter);
+                var t = MakeText(rt, "Label", label, 26, Color.white, TextAnchor.MiddleCenter);
                 Stretch(t.rectTransform, Vector2.zero, Vector2.zero);
                 t.fontStyle = FontStyle.Bold;
             }
@@ -971,24 +1090,31 @@ namespace BusinessEmpire.UI
             marker.anchoredPosition = Vector2.zero;
         }
 
-        // ---------------- Alerts app, badge and pop-ups ----------------
+        // ---------------- Alerts ----------------
 
         void BuildAlerts()
         {
-            if (alertCenter == null) { Heading("Alerts are not available here."); return; }
-            var top = Row(70f);
-            AddText(top, $"{alertCenter.Alerts.Count} alerts today  ·  newest first", 28, new Color(0.75f, 0.85f, 1f), flexible: true).fontStyle = FontStyle.Bold;
-            if (alertCenter.Alerts.Count > 0) AddButton(top, "Clear all", 200f, () => { alertCenter.Clear(); Rebuild(); });
+            if (alertCenter == null) { Note("Alerts are not available here."); return; }
+            var top = HStack(content, 10f, 56f);
+            Label(top, $"{alertCenter.Alerts.Count} alerts  ·  newest first", 22, SubText, flexible: true);
+            if (alertCenter.Alerts.Count > 0) Btn(top, "Clear all", () => { alertCenter.Clear(); Rebuild(); }, ButtonGrey, 170f);
             if (alertCenter.Alerts.Count == 0)
             {
-                Heading("No alerts. Sold-out products, long queues, spills, deliveries and shoplifters show up here.");
+                Note("All quiet. Sold-out products, long queues, spills, deliveries, shoplifters and restaurant news show up here.");
                 return;
             }
             foreach (var alert in alertCenter.Alerts)
             {
-                var row = Row(58f);
-                AddText(row, $"Day {alert.Day}  {alert.TimeText}", 24, new Color(0.6f, 0.65f, 0.72f), width: 190f);
-                AddText(row, alert.Message, 26, AlertColor(alert.Kind), flexible: true);
+                var card = VStack(content, "Alert", 14, 4, CardColor);
+                var row = HStack(card, 10f);
+                var bar = MakeImage("Bar", row, null, AlertColor(alert.Kind));
+                var ble = bar.gameObject.AddComponent<LayoutElement>();
+                ble.minWidth = ble.preferredWidth = 6f;
+                ble.minHeight = 40f;
+                var texts = VStack(row, "Texts", 0, 2, null);
+                texts.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+                Label(texts, $"Day {alert.Day}  ·  {alert.TimeText}", 19, SubText);
+                Label(texts, alert.Message, 22, AlertColor(alert.Kind));
             }
         }
 
@@ -1030,7 +1156,7 @@ namespace BusinessEmpire.UI
         void ShowToast(Alert alert)
         {
             if (toast == null || alert == null) return;
-            if (IsOpen && screen == PhoneScreen.Alerts) return; // already looking at the list
+            if (IsOpen && screen == PhoneScreen.Alerts) return;
             toastText.text = alert.Message + "  <color=#9AA6B8>(tap to open)</color>";
             toastBar.color = AlertColor(alert.Kind);
             toastTimer = alert.IsUrgent ? 6f : 4f;
@@ -1052,72 +1178,62 @@ namespace BusinessEmpire.UI
             if (alertsIconLabel != null) alertsIconLabel.text = unread > 0 ? $"Alerts ({unread})" : "Alerts";
         }
 
-        // ---------------- CCTV app ----------------
+        // ---------------- CCTV ----------------
 
         void BuildCCTV()
         {
-            if (cctv == null || cctv.Cameras.Count == 0) { Heading("No cameras installed in this business."); return; }
+            if (cctv == null || cctv.Cameras.Count == 0) { Note("No cameras installed."); return; }
             if (!cctv.IsWatching) cctv.Watch(cctvIndex);
             cctvIndex = cctv.WatchedIndex;
             var cam = cctv.Watched;
 
-            var row = Row(Portrait ? 300f : 470f, false);
-            var screenBg = MakeImage("Feed", row, null, Color.black);
-            var feedLe = screenBg.gameObject.AddComponent<LayoutElement>();
-            if (Portrait) feedLe.flexibleWidth = 1f;
-            else feedLe.preferredWidth = 836f;
-            var raw = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-            raw.transform.SetParent(screenBg.transform, false);
-            Stretch(raw.rectTransform, new Vector2(4f, 4f), new Vector2(-4f, -4f));
+            var card = VStack(content, "FeedCard", 8, 6, Color.black);
+            var feedBox = new GameObject("Picture", typeof(RectTransform), typeof(RawImage), typeof(LayoutElement));
+            feedBox.transform.SetParent(card, false);
+            var fle = feedBox.GetComponent<LayoutElement>();
+            fle.preferredHeight = fle.minHeight = computerMode ? 480f : 290f;
+            var raw = feedBox.GetComponent<RawImage>();
             raw.texture = cctv.Feed;
             raw.raycastTarget = false;
-            var label = MakeText(screenBg.transform, "Label", $"CAM {cctvIndex + 1}  ·  {cam.DisplayName}", 26, Color.white, TextAnchor.UpperLeft);
-            Stretch(label.rectTransform, new Vector2(16f, 10f), new Vector2(-16f, -10f));
-            var rec = MakeText(screenBg.transform, "Rec", "", 26, new Color(1f, 0.35f, 0.35f), TextAnchor.UpperRight);
-            Stretch(rec.rectTransform, new Vector2(16f, 10f), new Vector2(-16f, -10f));
-            liveTexts.Add((rec, () => $"\u25CF REC   Day {(clock != null ? clock.Day : 1)}  {(clock != null ? clock.TimeText : "")}"));
+            var label = MakeText(feedBox.transform, "Label", $"CAM {cctvIndex + 1}  ·  {cam.DisplayName}", FS(22), Color.white, TextAnchor.UpperLeft);
+            Stretch(label.rectTransform, new Vector2(12f, 8f), new Vector2(-12f, -8f));
+            var rec = MakeText(feedBox.transform, "Rec", "", FS(20), new Color(1f, 0.35f, 0.35f), TextAnchor.LowerRight);
+            Stretch(rec.rectTransform, new Vector2(12f, 8f), new Vector2(-12f, -8f));
+            liveTexts.Add((rec, () => $"● REC  Day {(clock != null ? clock.Day : 1)}  {(clock != null ? clock.TimeText : "")}"));
 
-            var column = new GameObject("Cameras", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
-            // Upright phone: camera buttons go under the picture
-            column.transform.SetParent(Portrait ? Row(cctv.Cameras.Count * 66f, false) : row, false);
-            column.GetComponent<LayoutElement>().flexibleWidth = 1f;
-            var vl = column.GetComponent<VerticalLayoutGroup>();
-            vl.spacing = 10f;
-            vl.childControlWidth = vl.childControlHeight = true;
-            vl.childForceExpandWidth = true;
-            vl.childForceExpandHeight = false;
-            for (int i = 0; i < cctv.Cameras.Count; i++)
+            Banner(() => SuspiciousText(), () => SuspiciousColor());
+
+            SectionTitle("Cameras");
+            for (int i = 0; i < cctv.Cameras.Count; i += 2)
             {
-                int index = i;
-                var b = AddButton((RectTransform)column.transform, $"{i + 1}. {cctv.Cameras[i].DisplayName}", 0f, () => { cctvIndex = index; cctv.Watch(index); Rebuild(); });
-                b.GetComponent<LayoutElement>().preferredHeight = Portrait ? 56f : 76f;
-                if (i != cctvIndex) b.image.color = new Color(0.22f, 0.25f, 0.3f);
+                var row = HStack(content, 10f, 56f);
+                for (int j = i; j < Mathf.Min(i + 2, cctv.Cameras.Count); j++)
+                {
+                    int index = j;
+                    Btn(row, $"{j + 1}. {cctv.Cameras[j].DisplayName}", () => { cctvIndex = index; cctv.Watch(index); Rebuild(); },
+                        j == cctvIndex ? Accent : ButtonGrey);
+                }
             }
-
-            var info = Row(60f);
-            AddLiveText(info, () => SuspiciousText(), 26, () => SuspiciousColor(), 0f, flexible: true);
-            Heading("Only the camera you are watching records - it saves battery.");
+            Note("Only the camera you are watching records - it saves battery.");
         }
 
         string SuspiciousText()
         {
             foreach (var c in FindObjectsByType<BusinessEmpire.Customers.CustomerController>())
-                if (c.IsStealing) return "Warning: someone is leaving without paying! Stop them at the door.";
-            return "All quiet.";
+                if (c.IsStealing) return "Someone is leaving without paying!";
+            return "All quiet";
         }
 
-        Color SuspiciousColor() => SuspiciousText().StartsWith("Warning") ? new Color(1f, 0.45f, 0.45f) : new Color(0.6f, 0.9f, 0.6f);
+        Color SuspiciousColor() => SuspiciousText().StartsWith("All") ? Good : Bad;
 
-        // ---------------- Restaurant app (M9) ----------------
+        // ---------------- Restaurant ----------------
 
         void BuildRestaurant()
         {
-            if (restaurant == null) { titleText.text = "Restaurant"; Heading("There is no restaurant in this city yet."); return; }
+            if (restaurant == null) { titleText.text = "Restaurant"; Note("There is no restaurant in this city yet."); return; }
             if (!restaurant.Owned) { BuildRestaurantForSale(); return; }
-
-            string[] names = { "Overview", "Menu", "Kitchen", "Staff" };
-            titleText.text = $"{restaurant.DisplayName}  ·  {names[restaurantTab]}";
-            SetTabs(restaurantTab, names);
+            titleText.text = restaurant.DisplayName;
+            SetTabs(restaurantTab, "Overview", "Menu", "Kitchen", "Staff");
             switch (restaurantTab)
             {
                 case 0: BuildRestaurantOverview(); break;
@@ -1129,219 +1245,236 @@ namespace BusinessEmpire.UI
 
         void BuildRestaurantForSale()
         {
-            titleText.text = $"{restaurant.DisplayName}  ·  for sale";
-            Heading("A sit-down fast-food restaurant right next to your grocery store.");
-            ReportLine("Price", () => Money.Format(restaurant.PurchasePriceCents), bold: true);
-            ReportLine("Your money", () => Money.Format(account != null ? account.BalanceCents : 0),
-                color: () => restaurant.CanAffordPurchase ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.6f, 0.5f));
-            ReportLine("Menu", () => "burgers, fries, pizza, fried chicken, hot dogs, chicken sandwiches, cola, milkshakes");
-            ReportLine("Seats", () => $"{restaurant.Tables.Count} tables");
-            ReportLine("Supplies", () => "ingredients come from YOUR grocery store (it earns a 10% markup)");
-            ReportLine("Staff", () => "chefs cook, waiters take orders and serve, a manager re-orders ingredients");
-            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
-            ButtonRow($"Buy for {Money.Format(restaurant.PurchasePriceCents)}", 420f, () => { restaurant.Buy(out feedback); Rebuild(); });
-            Heading("You can also buy it at the FOR SALE sign by the restaurant door.");
+            titleText.text = restaurant.DisplayName;
+            var hero = Card();
+            Label(hero, "FOR SALE", 22, Warn, bold: true);
+            Label(hero, Money.Format(restaurant.PurchasePriceCents), 44, Color.white, bold: true);
+            Label(hero, "A sit-down fast-food restaurant on Main Street, west of your grocery store.", 22, SubText);
+            LiveLabel(hero, () => $"You have {Money.Format(account != null ? account.BalanceCents : 0)}", 24,
+                () => restaurant.CanAffordPurchase ? Good : Warn, bold: true);
+
+            SectionTitle("What you get");
+            var card = Card();
+            Stat(card, "Tables", () => restaurant.Tables.Count.ToString());
+            Stat(card, "Menu", () => "8 fast-food items");
+            Stat(card, "Starter supplies", () => "included");
+            Label(card, "Burgers, fried chicken, chicken sandwiches, pizza, hot dogs, fries, cola and milkshakes. Guests pay at the billing counter. Ingredients come from YOUR grocery store, which earns 10% on them. Chefs cook, waiters serve, a cashier takes payments, a manager re-orders.", 21, SubText);
+
+            ShowFeedback();
+            PrimaryButton($"Buy for {Money.Format(restaurant.PurchasePriceCents)}", () => { restaurant.Buy(out feedback); Rebuild(); },
+                restaurant.CanAffordPurchase ? new Color(0.25f, 0.7f, 0.35f) : ButtonGrey);
+            Note("You can also buy it at the FOR SALE sign by the restaurant door.");
         }
 
         void BuildRestaurantOverview()
         {
             var ledger = restaurant.Ledger;
-            Heading(() => restaurant.IsOpen ? $"OPEN  ·  {restaurant.Tables.Count} tables" : restaurant.ClosedReason);
+            Banner(() => restaurant.IsOpen ? "OPEN for guests" : restaurant.ClosedReason, () => restaurant.IsOpen ? Good : Warn);
             if (ledger == null) return;
-            ReportLine("Guests served", () => ledger.Today.Diners.ToString());
-            ReportLine("Left unhappy", () => ledger.Today.LeftUnhappy.ToString(),
-                color: () => ledger.Today.LeftUnhappy > 0 ? new Color(1f, 0.7f, 0.45f) : Color.white);
-            ReportLine("Revenue", () => Money.Format(ledger.Today.RevenueCents));
-            ReportLine("   Cash / Card / Mobile NFC", () => $"{Money.Format(ledger.Today.CashCents)} / {Money.Format(ledger.Today.CardCents)} / {Money.Format(ledger.Today.NfcCents)}");
-            ReportLine("Food cost (ingredients used)", () => "- " + Money.Format(ledger.Today.FoodCostCents));
-            ReportLine("Gross profit", () => Money.Format(ledger.Today.GrossProfitCents), bold: true);
-            ReportLine("Rent + electricity", () => ledger.Today.RentCents + ledger.Today.ElectricityCents > 0
-                ? "- " + Money.Format(ledger.Today.RentCents + ledger.Today.ElectricityCents)
-                : $"(day end: {Money.Format(ledger.RentPerDayCents + ledger.ElectricityPerDayCents)})");
-            ReportLine("Salaries", () => ledger.Today.SalariesCents > 0 ? "- " + Money.Format(ledger.Today.SalariesCents)
-                : $"(day end: {Money.Format(restaurant.Roster != null ? restaurant.Roster.TotalDailySalariesCents : 0)})");
-            ReportLine("Hiring fees", () => "- " + Money.Format(ledger.Today.HiringFeesCents));
-            ReportLine("Net profit so far", () => Money.Format(ledger.Today.NetProfitCents), bold: true,
-                color: () => ledger.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
-            ReportLine("Ingredients bought today", () => Money.Format(ledger.Today.SuppliesBoughtCents));
-            ReportLine("Tables in use / orders in the kitchen", () =>
+            var now = Card();
+            Stat(now, "Tables in use", () =>
             {
                 int used = 0;
                 foreach (var t in restaurant.Tables) if (t.State != TableState.Free) used++;
-                return $"{used}/{restaurant.Tables.Count}  ·  {restaurant.Orders.Count} orders";
+                return $"{used} / {restaurant.Tables.Count}";
             });
+            Stat(now, "Orders in the kitchen", () => restaurant.Orders.Count.ToString());
+            var billing = restaurant.GetComponentInChildren<BillingCounter>();
+            if (billing != null)
+                Stat(now, "Waiting to pay at the counter", () => billing.WaitingCount.ToString(), () => billing.WaitingCount >= 3 ? Warn : Color.white);
+
+            SectionTitle("Today");
+            var today = Card();
+            Stat(today, "Guests served", () => ledger.Today.Diners.ToString());
+            Stat(today, "Left unhappy", () => ledger.Today.LeftUnhappy.ToString(), () => ledger.Today.LeftUnhappy > 0 ? Warn : Color.white);
+            Stat(today, "Revenue", () => Money.Format(ledger.Today.RevenueCents), bold: true);
+            Stat(today, "Cash / Card / NFC", () => $"{Money.Format(ledger.Today.CashCents)} / {Money.Format(ledger.Today.CardCents)} / {Money.Format(ledger.Today.NfcCents)}");
+
+            SectionTitle("Costs");
+            var costs = Card();
+            Stat(costs, "Food (ingredients used)", () => "-" + Money.Format(ledger.Today.FoodCostCents));
+            Stat(costs, "Rent + electricity", () => ledger.Today.RentCents > 0 ? "-" + Money.Format(ledger.Today.RentCents + ledger.Today.ElectricityCents)
+                : $"{Money.Format(ledger.RentPerDayCents + ledger.ElectricityPerDayCents)} at day end", Fixed(SubText));
+            Stat(costs, "Salaries", () => ledger.Today.SalariesCents > 0 ? "-" + Money.Format(ledger.Today.SalariesCents)
+                : $"{Money.Format(restaurant.Roster != null ? restaurant.Roster.TotalDailySalariesCents : 0)} at day end", Fixed(SubText));
+            Stat(costs, "Hiring fees", () => "-" + Money.Format(ledger.Today.HiringFeesCents));
+            Stat(costs, "Ingredients bought", () => Money.Format(ledger.Today.SuppliesBoughtCents), Fixed(SubText));
+
+            SectionTitle("Result");
+            var result = Card();
+            Stat(result, "Gross profit", () => Money.Format(ledger.Today.GrossProfitCents));
+            Stat(result, "Net profit so far", () => Money.Format(ledger.Today.NetProfitCents), PlusMinus(() => ledger.Today.NetProfitCents), bold: true);
+
             if (ledger.PastDays.Count > 0)
             {
-                Spacer();
-                Heading("Previous days");
+                SectionTitle("Previous days");
                 for (int i = ledger.PastDays.Count - 1; i >= 0; i--)
                 {
                     var d = ledger.PastDays[i];
-                    ReportLine($"Day {d.Day}  ·  {d.Diners} guests", () => $"revenue {Money.Format(d.RevenueCents)}  ·  net {Money.Format(d.NetProfitCents)}");
+                    Item($"Day {d.Day}", () => Money.Format(d.NetProfitCents), PlusMinus(() => d.NetProfitCents),
+                        () => $"{d.Diners} guests · {d.LeftUnhappy} unhappy · revenue {Money.Format(d.RevenueCents)}");
                 }
             }
         }
 
         void BuildRestaurantMenu()
         {
-            Heading("Tap - / + to change a price by 25c. Higher prices: fewer guests order it.");
+            Note("Change prices in 25c steps. Higher prices: fewer guests order that item.");
             foreach (var item in restaurant.Menu.Items)
             {
                 if (item == null) continue;
                 var m = item;
                 long cost = 0;
                 foreach (var r in m.Recipe) if (r.Ingredient != null) cost += restaurant.UnitCost(r.Ingredient) * r.Units;
-                var row = Row(64f);
-                AddText(row, $"{m.DisplayName}  <color=#9AA6B8>({m.Kind})</color>", 28, Color.white, flexible: true);
-                AddLiveText(row, () => restaurant.CanMake(m) ? "available" : "out of ingredients", 24, 230f,
-                    () => restaurant.CanMake(m) ? new Color(0.6f, 0.95f, 0.6f) : new Color(1f, 0.5f, 0.5f));
-                AddLiveText(row, () => $"{Money.Format(restaurant.PriceOf(m))}  (cost {Money.Format(cost)})", 26, 300f,
-                    () => restaurant.PriceOf(m) > m.PriceCents ? new Color(1f, 0.8f, 0.45f) : Color.white);
-                AddButton(row, "-", 70f, () => restaurant.SetPrice(m, restaurant.PriceOf(m) - 25));
-                AddButton(row, "+", 70f, () => restaurant.SetPrice(m, restaurant.PriceOf(m) + 25));
+                var card = Item(m.DisplayName, () => Money.Format(restaurant.PriceOf(m)),
+                    () => restaurant.PriceOf(m) > m.PriceCents ? Warn : restaurant.PriceOf(m) < m.PriceCents ? Good : Color.white,
+                    () => $"{m.Kind}  ·  ingredients {Money.Format(cost)}  ·  " + (restaurant.CanMake(m) ? "<color=#80EB8C>available</color>" : "<color=#FF8080>out of ingredients</color>"));
+                var a = Actions(card);
+                Btn(a, "- 25c", () => restaurant.SetPrice(m, restaurant.PriceOf(m) - 25), ButtonGrey);
+                Btn(a, "+ 25c", () => restaurant.SetPrice(m, restaurant.PriceOf(m) + 25), ButtonGrey);
             }
         }
 
         void BuildRestaurantKitchen()
         {
-            Heading($"Ingredients come from your grocery store at cost + {restaurant.SupplyMarkup * 100f:0}% (delivered in about 25 s).");
-            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+            Note($"Ingredients come from your grocery store at cost + {restaurant.SupplyMarkup * 100f:0}%, delivered in about 25 s.");
+            ShowFeedback();
             long restock = restaurant.RestockCostCents();
-            ButtonRow(restock > 0 ? $"Restock everything low ({Money.Format(restock)})" : "Kitchen is well stocked", 560f, () =>
+            PrimaryButton(restock > 0 ? $"Restock everything low  ·  {Money.Format(restock)}" : "Kitchen is well stocked", () =>
             {
                 int n = restaurant.OrderRestock();
                 feedback = n > 0 ? $"Ordered {n} ingredient(s) from your grocery store." : "Nothing needed (or not enough money).";
                 Rebuild();
-            });
+            }, restock > 0 ? (Color?)null : ButtonGrey);
+            SectionTitle("Pantry");
             foreach (var ingredient in restaurant.Menu.Ingredients)
             {
                 if (ingredient == null) continue;
                 var i = ingredient;
-                var row = Row(62f);
-                AddText(row, i.DisplayName, 28, Color.white, flexible: true);
-                AddLiveText(row, () =>
-                {
-                    int way = restaurant.UnitsOnTheWay(i);
-                    return $"{restaurant.Units(i)}/{i.Capacity}" + (way > 0 ? $"  (+{way} coming)" : string.Empty);
-                }, 26, 260f, () => restaurant.Units(i) == 0 ? new Color(1f, 0.5f, 0.5f) : restaurant.Units(i) < i.Capacity / 4 ? new Color(1f, 0.8f, 0.45f) : Color.white);
-                AddText(row, $"pack of {i.PackUnits}  {Money.Format(Mathf.RoundToInt(i.PackCostCents * (1f + restaurant.SupplyMarkup)))}", 24,
-                    new Color(0.85f, 0.88f, 0.92f), width: 260f);
-                AddButton(row, "Order", 130f, () => { restaurant.OrderSupplies(i, 1, out feedback); Rebuild(); });
+                var card = Item(i.DisplayName, () => $"{restaurant.Units(i)} / {i.Capacity}",
+                    () => restaurant.Units(i) == 0 ? Bad : restaurant.Units(i) < i.Capacity / 4 ? Warn : Color.white,
+                    () =>
+                    {
+                        int way = restaurant.UnitsOnTheWay(i);
+                        return $"Pack of {i.PackUnits}  ·  {Money.Format(Mathf.RoundToInt(i.PackCostCents * (1f + restaurant.SupplyMarkup)))}" + (way > 0 ? $"  ·  <color=#FFC766>{way} on the way</color>" : string.Empty);
+                    });
+                Btn(Actions(card), "Order 1 pack", () => { restaurant.OrderSupplies(i, 1, out feedback); Rebuild(); });
             }
         }
 
         void BuildRestaurantStaff()
         {
-            var roster = restaurant.Roster;
-            if (roster == null) { Heading("No staff system."); return; }
-            Heading(() => $"Staff: {roster.Staff.Count}  ·  salaries {Money.Format(roster.TotalDailySalariesCents)}/day  ·  " +
-                          (roster.HasCrew ? "ready to open" : "needs a chef AND a waiter to open"));
-            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
-            foreach (var employee in roster.Staff)
+            var r = restaurant.Roster;
+            if (r == null) { Note("No staff system."); return; }
+            var summary = Card();
+            Stat(summary, "Employees", () => r.Staff.Count.ToString());
+            Stat(summary, "Salaries per day", () => Money.Format(r.TotalDailySalariesCents), bold: true);
+            Stat(summary, "Can open", () => r.HasCrew ? "Yes" : "Needs a chef + a waiter", () => r.HasCrew ? Good : Warn);
+            ShowFeedback();
+
+            SectionTitle("Your staff");
+            if (r.Staff.Count == 0) Note("Nobody hired yet. Hire at least one chef and one waiter to open.");
+            foreach (var employee in r.Staff)
             {
                 var e = employee;
-                var role = roster.RoleDef(e.Role);
-                var row = Row(64f);
-                AddText(row, $"{e.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
-                AddLiveText(row, () => { var w = roster.WorkerOf(e); return w != null ? w.Status : "-"; }, 24, () => new Color(0.85f, 0.88f, 0.92f), 0f, flexible: true);
-                AddText(row, $"{Money.Format(e.DailySalaryCents)}/day", 26, Color.white, width: 170f);
-                AddButton(row, "Fire", 110f, () => { roster.Fire(e); feedback = $"{e.Name} was let go."; Rebuild(); });
+                var role = r.RoleDef(e.Role);
+                var card = Item(e.Name, () => $"{Money.Format(e.DailySalaryCents)}/day", Fixed(Color.white),
+                    () => { var w = r.WorkerOf(e); return $"{role.DisplayName}  ·  {(w != null ? w.Status : "-")}"; }, role.UniformColor);
+                Btn(Actions(card), "Fire", () => { r.Fire(e); feedback = $"{e.Name} was let go."; Rebuild(); }, DangerRed);
             }
-            Spacer();
-            Heading("Candidates   (skills 1-5: Speed / Service / Reliability)");
-            foreach (var candidate in roster.Candidates)
+
+            SectionTitle("Candidates");
+            foreach (var candidate in r.Candidates)
             {
                 var c = candidate;
-                var role = roster.RoleDef(c.Role);
+                var role = r.RoleDef(c.Role);
                 if (role == null) continue;
-                var row = Row(64f);
-                AddText(row, $"{c.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
-                AddText(row, $"{Stars(c.Efficiency)} / {Stars(c.CustomerService)} / {Stars(c.Reliability)}   {c.ExperienceYears} yrs", 24,
-                    new Color(0.85f, 0.88f, 0.92f), flexible: true);
-                AddText(row, $"{Money.Format(c.DailySalaryCents)}/day\nfee {Money.Format(role.HiringFeeCents)}", 22, Color.white, width: 170f);
-                bool full = roster.CountOf(c.Role) >= role.MaxPerStore;
-                AddButton(row, full ? "Full" : "Hire", 120f, () =>
+                bool full = r.CountOf(c.Role) >= role.MaxPerStore;
+                var card = Item(c.Name, () => $"{Money.Format(c.DailySalaryCents)}/day", Fixed(Color.white),
+                    () => $"{role.DisplayName}  ·  {Skills(c)}", role.UniformColor);
+                Btn(Actions(card), full ? $"Full ({role.MaxPerStore} max)" : $"Hire  ·  fee {Money.Format(role.HiringFeeCents)}", () =>
                 {
-                    feedback = roster.Hire(c) ? $"Hired {c.Name} as {role.DisplayName} (fee {Money.Format(role.HiringFeeCents)})." : roster.LastHireError;
+                    feedback = r.Hire(c) ? $"Hired {c.Name} as {role.DisplayName}." : r.LastHireError;
                     Rebuild();
-                });
+                }, full ? ButtonGrey : (Color?)null);
             }
-            ButtonRow("New candidates", 300f, () => { roster.RefreshCandidates(); feedback = "New candidates are in."; Rebuild(); });
+            PrimaryButton("New candidates", () => { r.RefreshCandidates(); feedback = "New candidates are in."; Rebuild(); }, ButtonGrey);
         }
 
-        // ---------------- Empire app (M9) ----------------
+        // ---------------- Empire ----------------
 
         void BuildEmpire()
         {
-            if (account == null) { Heading("No accounts."); return; }
+            if (account == null) { Note("No accounts."); return; }
             var ledger = restaurant != null ? restaurant.Ledger : null;
-            bool owned = restaurant != null && restaurant.Owned;
+            bool owned = restaurant != null && restaurant.Owned && ledger != null;
 
-            ReportLine("Owner wallet (all businesses)", () => Money.Format(account.BalanceCents), bold: true);
-            Spacer();
-            Heading(() => $"Today - Day {account.Day}");
-            ReportLine("Grocery store  ·  revenue", () => Money.Format(account.Today.RevenueCents));
-            ReportLine("Grocery store  ·  net profit so far", () => Money.Format(account.Today.NetProfitCents),
-                color: () => account.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
-            if (owned && ledger != null)
-            {
-                ReportLine($"{restaurant.DisplayName}  ·  revenue", () => Money.Format(ledger.Today.RevenueCents));
-                ReportLine($"{restaurant.DisplayName}  ·  net profit so far", () => Money.Format(ledger.Today.NetProfitCents),
-                    color: () => ledger.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
-            }
-            ReportLine("Empire net profit so far", () => Money.Format(account.Today.NetProfitCents + (owned && ledger != null ? ledger.Today.NetProfitCents : 0)), bold: true);
-            Heading("Supplies your grocery store sells to your restaurant are counted once: the store earns the markup, the restaurant pays it.");
+            var wallet = Card();
+            Label(wallet, "OWNER WALLET", 20, SubText, bold: true);
+            LiveLabel(wallet, () => Money.Format(account.BalanceCents), 44, Fixed(Color.white), bold: true);
+            Label(wallet, owned ? "2 businesses" : "1 business", 21, SubText);
+
+            SectionTitle($"Today  ·  Day {account.Day}");
+            var g = Item("Grocery store", () => Money.Format(account.Today.NetProfitCents), PlusMinus(() => account.Today.NetProfitCents),
+                () => $"Revenue {Money.Format(account.Today.RevenueCents)}  ·  {account.Today.SalesCount} sales");
+            if (owned)
+                Item(restaurant.DisplayName, () => Money.Format(ledger.Today.NetProfitCents), PlusMinus(() => ledger.Today.NetProfitCents),
+                    () => $"Revenue {Money.Format(ledger.Today.RevenueCents)}  ·  {ledger.Today.Diners} guests");
+            var total = Card();
+            Stat(total, "Empire net profit so far", () => Money.Format(account.Today.NetProfitCents + (owned ? ledger.Today.NetProfitCents : 0)),
+                PlusMinus(() => account.Today.NetProfitCents + (owned ? ledger.Today.NetProfitCents : 0)), bold: true);
+            if (owned) Note("Supplies your grocery store sells to your restaurant are counted once: the store earns the markup, the restaurant pays it.");
 
             if (!owned && restaurant != null)
             {
-                Spacer();
-                Heading("Next business");
-                ReportLine($"Buy {restaurant.DisplayName}", () => $"{Money.Format(account.BalanceCents)} of {Money.Format(restaurant.PurchasePriceCents)}  ({Mathf.Clamp01((float)account.BalanceCents / restaurant.PurchasePriceCents) * 100f:0}%)",
-                    color: () => restaurant.CanAffordPurchase ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.85f, 0.4f));
+                SectionTitle("Next business");
+                Item($"Buy {restaurant.DisplayName}",
+                    () => $"{Mathf.Clamp01((float)account.BalanceCents / restaurant.PurchasePriceCents) * 100f:0}%",
+                    () => restaurant.CanAffordPurchase ? Good : Warn,
+                    () => $"{Money.Format(account.BalanceCents)} of {Money.Format(restaurant.PurchasePriceCents)}");
             }
 
             if (account.PastDays.Count > 0)
             {
-                Spacer();
-                Heading("Previous days (empire net profit)");
+                SectionTitle("Previous days");
                 for (int i = account.PastDays.Count - 1; i >= 0; i--)
                 {
-                    var g = account.PastDays[i];
-                    RestaurantDailyReport r = null;
-                    if (ledger != null) foreach (var d in ledger.PastDays) if (d.Day == g.Day) r = d;
-                    long total = g.NetProfitCents + (r != null ? r.NetProfitCents : 0);
-                    ReportLine($"Day {g.Day}", () => $"grocery {Money.Format(g.NetProfitCents)}" + (r != null ? $"  ·  restaurant {Money.Format(r.NetProfitCents)}" : "") + $"  ·  total {Money.Format(total)}");
+                    var day = account.PastDays[i];
+                    RestaurantDailyReport rd = null;
+                    if (ledger != null) foreach (var d in ledger.PastDays) if (d.Day == day.Day) rd = d;
+                    long sum = day.NetProfitCents + (rd != null ? rd.NetProfitCents : 0);
+                    Item($"Day {day.Day}", () => Money.Format(sum), PlusMinus(() => sum),
+                        () => $"Grocery {Money.Format(day.NetProfitCents)}" + (rd != null ? $"  ·  Restaurant {Money.Format(rd.NetProfitCents)}" : string.Empty));
                 }
             }
         }
 
-        // ---------------- Settings app ----------------
+        // ---------------- Settings ----------------
 
         void BuildSettings()
         {
-            Heading("Controls");
-            SliderRow("Joystick size", JoystickSizer.MinScale, JoystickSizer.MaxScale, JoystickSizer.CurrentScale,
+            SectionTitle("Controls");
+            var controls = Card();
+            SliderRow(controls, "Joystick size", JoystickSizer.MinScale, JoystickSizer.MaxScale, JoystickSizer.CurrentScale,
                 JoystickSizer.SetScale, v => $"{v * 100f:0}%");
-            SliderRow("Camera sensitivity", 0.4f, 2.5f, input != null ? input.LookSensitivity : 1f, v =>
+            SliderRow(controls, "Camera sensitivity", 0.4f, 2.5f, input != null ? input.LookSensitivity : 1f, v =>
             {
                 if (input != null) input.LookSensitivity = v;
                 PlayerPrefs.SetFloat(PlayerInputReader.LookSensitivityKey, v);
                 PlayerPrefs.Save();
             }, v => $"{v:0.0}x");
 
-            Spacer();
-            Heading("Display");
-            var fpsRow = Row(70f);
-            AddText(fpsRow, "Show FPS counter", 28, Color.white, flexible: true);
-            AddLiveText(fpsRow, () => PlayerPrefs.GetInt(ShowFpsKey, 1) == 1 ? "On" : "Off", 28, () => Color.white, 100f);
-            AddButton(fpsRow, "Switch", 180f, () => SetShowFps(PlayerPrefs.GetInt(ShowFpsKey, 1) != 1));
+            SectionTitle("Display");
+            var display = Card();
+            var row = HStack(display, 10f, 56f);
+            Label(row, "Show FPS counter", 23, Color.white, flexible: true);
+            bool on = PlayerPrefs.GetInt(ShowFpsKey, 1) == 1;
+            Btn(row, on ? "On" : "Off", () => { SetShowFps(!on); Rebuild(); }, on ? new Color(0.25f, 0.7f, 0.35f) : ButtonGrey, 130f);
 
-            Spacer();
-            Heading("Game");
-            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
-            if (flow != null)
-                ButtonRow("Save game", 300f, () => { feedback = flow.SaveNow() ? "Game saved." : "Could not save."; Rebuild(); });
-            ButtonRow("Reset settings", 300f, () =>
+            SectionTitle("Game");
+            ShowFeedback();
+            if (flow != null) PrimaryButton("Save game", () => { feedback = flow.SaveNow() ? "Game saved." : "Could not save."; Rebuild(); });
+            PrimaryButton("Reset settings", () =>
             {
                 JoystickSizer.SetScale(JoystickSizer.DefaultScale);
                 if (input != null) input.LookSensitivity = 1f;
@@ -1349,8 +1482,8 @@ namespace BusinessEmpire.UI
                 SetShowFps(true);
                 feedback = "Settings reset.";
                 Rebuild();
-            });
-            Heading("Settings are kept on this device.");
+            }, ButtonGrey);
+            Note("Settings are kept on this device.");
         }
 
         void ApplySavedSettings() => SetShowFps(PlayerPrefs.GetInt(ShowFpsKey, 1) == 1);
@@ -1363,14 +1496,16 @@ namespace BusinessEmpire.UI
             if (fps != null) fps.gameObject.SetActive(show);
         }
 
-        void SliderRow(string label, float min, float max, float value, Action<float> onChange, Func<float, string> format)
+        void SliderRow(RectTransform card, string label, float min, float max, float value, Action<float> onChange, Func<float, string> format)
         {
-            var row = Row(76f);
-            AddText(row, label, 28, Color.white, width: 330f);
+            var top = HStack(card, 10f, 34f);
+            Label(top, label, 23, Color.white, flexible: true);
+            var valueText = Label(top, format(Mathf.Clamp(value, min, max)), 23, Color.white, true, TextAnchor.MiddleRight, wrap: false);
 
             var go = new GameObject("Slider", typeof(RectTransform), typeof(Slider), typeof(LayoutElement));
-            go.transform.SetParent(row, false);
-            go.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            go.transform.SetParent(card, false);
+            var sle = go.GetComponent<LayoutElement>();
+            sle.minHeight = sle.preferredHeight = 52f;
             var rt = (RectTransform)go.transform;
 
             var track = MakeImage("Track", rt, roundedSprite, new Color(0.25f, 0.27f, 0.32f));
@@ -1378,7 +1513,6 @@ namespace BusinessEmpire.UI
             track.rectTransform.anchorMax = new Vector2(1f, 0.62f);
             track.rectTransform.offsetMin = new Vector2(10f, 0f);
             track.rectTransform.offsetMax = new Vector2(-10f, 0f);
-
             var fillArea = new GameObject("FillArea", typeof(RectTransform)).GetComponent<RectTransform>();
             fillArea.SetParent(rt, false);
             fillArea.anchorMin = new Vector2(0f, 0.38f);
@@ -1387,12 +1521,11 @@ namespace BusinessEmpire.UI
             fillArea.offsetMax = new Vector2(-10f, 0f);
             var fill = MakeImage("Fill", fillArea, roundedSprite, Accent);
             fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;
-
             var handleArea = new GameObject("HandleArea", typeof(RectTransform)).GetComponent<RectTransform>();
             handleArea.SetParent(rt, false);
             Stretch(handleArea, new Vector2(24f, 0f), new Vector2(-24f, 0f));
             var handle = MakeImage("Handle", handleArea, knobSprite, Color.white);
-            handle.rectTransform.sizeDelta = new Vector2(52f, -16f);
+            handle.rectTransform.sizeDelta = new Vector2(48f, -6f);
 
             var slider = go.GetComponent<Slider>();
             slider.fillRect = fill.rectTransform;
@@ -1402,126 +1535,7 @@ namespace BusinessEmpire.UI
             slider.minValue = min;
             slider.maxValue = max;
             slider.value = Mathf.Clamp(value, min, max);
-
-            var valueText = AddText(row, format(slider.value), 28, Color.white, width: 120f);
-            valueText.alignment = TextAnchor.MiddleRight;
             slider.onValueChanged.AddListener(v => { onChange(v); valueText.text = format(v); });
-        }
-
-        // ---------------- row helpers ----------------
-
-        static string FormatTime(float seconds)
-        {
-            int s = Mathf.CeilToInt(seconds);
-            return $"{s / 60}:{s % 60:00}";
-        }
-
-        RectTransform Row(float height) => Row(height, true);
-
-        /// <summary>A row of the app list. In the upright phone rows are taller so text can wrap onto two lines.</summary>
-        RectTransform Row(float height, bool scaleForPortrait)
-        {
-            var go = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-            go.transform.SetParent(content, false);
-            var layout = go.GetComponent<HorizontalLayoutGroup>();
-            layout.spacing = 12f;
-            layout.childAlignment = TextAnchor.MiddleLeft;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = false;
-            layout.childForceExpandHeight = true;
-            go.GetComponent<LayoutElement>().preferredHeight = scaleForPortrait && Portrait ? height * 1.3f : height;
-            if (Portrait) layout.spacing = 8f;
-            return (RectTransform)go.transform;
-        }
-
-        void Heading(string text) => Heading(() => text);
-
-        void Heading(Func<string> value)
-        {
-            var row = Row(56f);
-            AddLiveText(row, value, 28, () => new Color(0.75f, 0.85f, 1f), 0f, flexible: true, bold: true);
-        }
-
-        void Spacer() => Row(20f);
-
-        void ReportLine(string label, Func<string> value, bool bold = false, Func<Color> color = null)
-        {
-            var row = Row(52f);
-            var l = AddText(row, label, 28, new Color(0.85f, 0.88f, 0.92f), flexible: true);
-            if (bold) l.fontStyle = FontStyle.Bold;
-            var v = AddLiveText(row, value, 28, color ?? (() => Color.white), 640f, bold: bold);
-            v.alignment = TextAnchor.MiddleRight;
-        }
-
-        void ButtonRow(string label, float width, Action onClick)
-        {
-            var row = Row(70f);
-            AddText(row, string.Empty, 20, Color.white, flexible: true);
-            AddButton(row, label, width, onClick);
-        }
-
-        Text AddText(RectTransform row, string text, int size, Color color, float width = 0f, bool flexible = false)
-        {
-            var go = new GameObject("Text", typeof(RectTransform), typeof(Text), typeof(LayoutElement));
-            go.transform.SetParent(row, false);
-            var t = go.GetComponent<Text>();
-            t.font = font;
-            t.fontSize = Portrait ? Mathf.RoundToInt(size * 0.85f) : size;
-            t.color = color;
-            t.text = text;
-            t.alignment = TextAnchor.MiddleLeft;
-            t.raycastTarget = false;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.verticalOverflow = VerticalWrapMode.Truncate;
-            var le = go.GetComponent<LayoutElement>();
-            if (flexible)
-            {
-                le.flexibleWidth = 1f;
-                if (Portrait) le.minWidth = 150f; // labels keep room for whole words
-            }
-            if (width > 0f)
-            {
-                // Upright phone: fixed columns get narrower and may shrink further; text wraps.
-                le.preferredWidth = Portrait ? width * 0.62f : width;
-                le.minWidth = width * 0.4f;
-            }
-            return t;
-        }
-
-        Text AddLiveText(RectTransform row, Func<string> value, int size, Func<Color> color, float width, bool flexible = false, bool bold = false)
-        {
-            var t = AddText(row, value(), size, color(), width, flexible);
-            if (bold) t.fontStyle = FontStyle.Bold;
-            liveTexts.Add((t, () => { t.color = color(); return value(); }));
-            return t;
-        }
-
-        Text AddLiveText(RectTransform row, Func<string> value, int size, float width, Func<Color> color) =>
-            AddLiveText(row, value, size, color, width);
-
-        Button AddButton(RectTransform row, string label, float width, Action onClick)
-        {
-            var go = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
-            go.transform.SetParent(row, false);
-            var image = go.GetComponent<Image>();
-            image.sprite = roundedSprite;
-            image.type = roundedSprite != null ? Image.Type.Sliced : Image.Type.Simple;
-            image.color = Accent;
-            go.GetComponent<LayoutElement>().preferredWidth = Portrait ? width * 0.62f : width;
-            go.GetComponent<LayoutElement>().minWidth = width * 0.45f;
-            var button = go.GetComponent<Button>();
-            button.onClick.AddListener(() => onClick());
-
-            var text = AddText((RectTransform)go.transform, label, 28, Color.white);
-            text.alignment = TextAnchor.MiddleCenter;
-            text.fontStyle = FontStyle.Bold;
-            var rt = text.rectTransform;
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.offsetMin = rt.offsetMax = Vector2.zero;
-            Destroy(text.GetComponent<LayoutElement>());
-            return button;
         }
     }
 }

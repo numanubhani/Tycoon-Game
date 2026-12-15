@@ -283,6 +283,8 @@ namespace BusinessEmpire.Restaurants
         {
             orders.Clear();
             foreach (var t in tables) t.ResetTable();
+            var counter = GetComponentInChildren<BillingCounter>();
+            if (counter != null) counter.Clear();
             var spawner = GetComponent<DinerSpawner>();
             if (spawner != null) spawner.RemoveAll();
         }

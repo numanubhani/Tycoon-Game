@@ -15,7 +15,8 @@ namespace BusinessEmpire.EditorTools
     /// M9: Tools > Greybox > Setup M9 Restaurant (also part of Build M2).
     /// Tycoon Burger, a sit-down fast-food restaurant on Main Street, about 90 m west of the grocery store
     /// (built around x -46..-30, then moved by Offset to x -98..-82; z -4..12, front door on Main Street):
-    ///   - dining room with 8 tables, kitchen behind a pass window, office, back staff door
+    ///   - dining room with 6 tables, billing counter by the entrance, kitchen behind a pass window,
+    ///     office, back staff door
     ///   - FOR SALE sign + locked front door until the player buys it ($3,000)
     ///   - menu (8 items) and ingredients (10) as data assets, Chef / Waiter / Restaurant Manager roles
     ///   - diner prefab, travel point (fast travel), two CCTV cameras
@@ -56,11 +57,13 @@ namespace BusinessEmpire.EditorTools
             stove  = Material("M_Greybox_Steel", new Color(0.7f, 0.72f, 0.75f));
 
             var menu = CreateMenuAssets();
+            var cashierRole = AssetDatabase.LoadAssetAtPath<EmployeeRoleDefinition>("Assets/_Project/Data/EmployeeRoles/Role_Cashier.asset");
             var roles = new[]
             {
                 EmployeesBuilder.Role(EmployeeRole.Chef, "Chef", "Cooks the orders in the kitchen.", 2200, 1500, 2, new Color(0.95f, 0.95f, 0.95f)),
                 EmployeesBuilder.Role(EmployeeRole.Waiter, "Waiter", "Takes orders, serves food and clears tables.", 1600, 1000, 3, new Color(0.15f, 0.15f, 0.15f)),
                 EmployeesBuilder.Role(EmployeeRole.RestaurantManager, "Restaurant Manager", "Re-orders ingredients from your grocery store.", 2800, 2000, 1, new Color(0.55f, 0.15f, 0.2f)),
+                cashierRole,   // same job as in the grocery store: takes payments at the billing counter
             };
 
             var old = GameObject.Find("Restaurant");
@@ -72,6 +75,7 @@ namespace BusinessEmpire.EditorTools
             var tables = Group("Tables", root.transform).transform;
             BuildTables(tables);
             BuildKitchen(Group("Kitchen", root.transform).transform);
+            BuildBillingCounter(Group("Billing", root.transform).transform);
             var signs = Group("Signs", root.transform).transform;
             var forSale = BuildForSaleSign(signs);
             var openSign = BuildOpenSign(signs);
@@ -171,7 +175,7 @@ namespace BusinessEmpire.EditorTools
 
         static void BuildTables(Transform p)
         {
-            float[] xs = { -43.5f, -40.5f, -35.5f, -32.5f };
+            float[] xs = { -43.5f, -40.5f, -35.5f };   // the right side is the billing counter
             float[] zs = { -0.5f, 3.0f };
             int n = 0;
             foreach (float z in zs)
@@ -186,13 +190,22 @@ namespace BusinessEmpire.EditorTools
                     var food = Block(t.transform, "Food", new Vector3(x, 0.84f, z - 0.15f), new Vector3(0.3f, 0.12f, 0.3f), yellow, false);
                     var dirty = Block(t.transform, "DirtyPlates", new Vector3(x, 0.8f, z - 0.1f), new Vector3(0.35f, 0.04f, 0.35f), plate, false);
                     var seat = Point(t.transform, "Seat", new Vector3(x, 0f, z - 0.95f), 0f);
-                    var waiter = Point(t.transform, "WaiterSpot", new Vector3(x + 1.0f, 0f, z), 270f);
+                    var waiter = Point(t.transform, "WaiterSpot", new Vector3(x - 1.0f, 0f, z), 90f);
                     var table = t.AddComponent<RestaurantTable>();
                     SetSerialized(table, "seat", seat);
                     SetSerialized(table, "waiterSpot", waiter);
                     SetSerialized(table, "foodVisual", food);
                     SetSerialized(table, "dirtyVisual", dirty);
                 }
+        }
+
+        static void BuildBillingCounter(Transform p)
+        {
+            var counter = Block(p, "BillingCounter", new Vector3(-32.8f, 0.5f, 0f), new Vector3(0.8f, 1.0f, 3.2f), wood);
+            counter.AddComponent<BillingCounter>();
+            Block(p, "Register", new Vector3(-32.75f, 1.15f, 0.6f), new Vector3(0.45f, 0.3f, 0.4f), dark, false);
+            Block(p, "PayHereBoard", new Vector3(-32.6f, 2.3f, 0f), new Vector3(0.06f, 0.5f, 1.6f), red, false);
+            Label(p, "PAY HERE", new Vector3(-32.65f, 2.3f, 0f), 90f, Color.white);
         }
 
         static void BuildKitchen(Transform p)
@@ -259,6 +272,8 @@ namespace BusinessEmpire.EditorTools
             AddPoint(p, RestaurantPointType.ManagerDesk, new Vector3(-44f, 0f, 10.5f), 0f);
             AddPoint(p, RestaurantPointType.StaffDoor, new Vector3(-32.5f, 0f, 13.4f), 180f);
             AddPoint(p, RestaurantPointType.WaiterPost, new Vector3(-38f, 0f, 4.2f), 180f);
+            AddPoint(p, RestaurantPointType.BillingCustomer, new Vector3(-33.9f, 0f, 0.6f), 90f);  // queue forms towards the door
+            AddPoint(p, RestaurantPointType.BillingCashier, new Vector3(-31.5f, 0f, 0.6f), 270f);
         }
 
         static void AddPoint(Transform p, RestaurantPointType type, Vector3 position, float yaw)
