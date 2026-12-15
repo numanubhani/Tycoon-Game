@@ -90,6 +90,13 @@ namespace BusinessEmpire.Core
                 roster.RefreshCandidates();
             }
             if (missions != null) missions.Clear();
+            var restaurant = FindAnyObjectByType<BusinessEmpire.Restaurants.RestaurantBusiness>();
+            if (restaurant != null)
+            {
+                restaurant.ResetForNewGame();
+                if (restaurant.Roster != null) restaurant.Roster.Restore(null, null, restaurant.Roster.NextId);
+                if (restaurant.Ledger != null) restaurant.Ledger.Restore(null, null, 1);
+            }
             if (guide != null) guide.StartNew();
             clock.SetDay(1);
             if (travel != null)

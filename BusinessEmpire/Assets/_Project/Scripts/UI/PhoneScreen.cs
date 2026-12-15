@@ -9,6 +9,8 @@ namespace BusinessEmpire.UI
         Map,
         Settings,
         Alerts,         // notifications (M8)
-        CCTV            // security camera feeds (M8)
+        CCTV,           // security camera feeds (M8)
+        Restaurant,     // Tycoon Burger: overview, menu, kitchen, staff (M9)
+        Empire          // all businesses together (M9)
     }
 }

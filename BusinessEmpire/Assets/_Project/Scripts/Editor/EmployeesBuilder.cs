@@ -72,7 +72,7 @@ namespace BusinessEmpire.EditorTools
             Debug.Log("[M5] Employees, cleanliness and Staff app set up.");
         }
 
-        static EmployeeRoleDefinition Role(EmployeeRole role, string name, string description, long salaryCents, long hiringFeeCents, int max, Color color)
+        internal static EmployeeRoleDefinition Role(EmployeeRole role, string name, string description, long salaryCents, long hiringFeeCents, int max, Color color)
         {
             EnsureFolder(RoleDir);
             string path = $"{RoleDir}/Role_{role}.asset";

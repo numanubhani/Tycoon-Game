@@ -95,6 +95,7 @@ namespace BusinessEmpire.EditorTools
             GameFlowBuilder.SetupInActiveScene();
             CityBuilder.SetupInActiveScene();
             SecurityBuilder.SetupInActiveScene();
+            RestaurantBuilder.SetupInActiveScene();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddSceneToBuild(ScenePath, first: true);

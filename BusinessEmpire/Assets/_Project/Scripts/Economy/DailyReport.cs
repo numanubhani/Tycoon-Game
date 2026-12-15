@@ -23,6 +23,10 @@ namespace BusinessEmpire.Economy
         public long StockPurchasesCents;
         public long ClosingBalanceCents;
 
+        // Supply chain (M9): stock the grocery store supplied to your restaurant (internal sale)
+        public long SuppliedToRestaurantCents;   // what the restaurant paid (cost + markup)
+        public long SuppliedCostCents;           // what those supplies cost the grocery store
+
         // Security & service (M8)
         public int Thefts;               // shoplifters who got away
         public long TheftLossCents;      // cost value of the stolen goods (shrinkage)
@@ -33,7 +37,7 @@ namespace BusinessEmpire.Economy
         /// <summary>Average seconds a paying customer waited at the till (0 if nobody paid).</summary>
         public float AverageTillWaitSeconds => TillWaitCount > 0 ? TillWaitSeconds / TillWaitCount : 0f;
 
-        public long GrossProfitCents => RevenueCents - CostOfGoodsCents;
+        public long GrossProfitCents => RevenueCents - CostOfGoodsCents + SuppliedToRestaurantCents - SuppliedCostCents;
         public long OperatingExpensesCents => RentCents + ElectricityCents + SalariesCents + HiringFeesCents + OtherExpensesCents;
         public long NetProfitCents => GrossProfitCents + OtherIncomeCents - OperatingExpensesCents - TheftLossCents;
 

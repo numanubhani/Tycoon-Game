@@ -9,6 +9,10 @@ namespace BusinessEmpire.Employees
         Cleaner,
         StoreManager,
         Loader,
-        SecurityGuard
+        SecurityGuard,
+        // Restaurant (M9)
+        Chef,
+        Waiter,
+        RestaurantManager
     }
 }

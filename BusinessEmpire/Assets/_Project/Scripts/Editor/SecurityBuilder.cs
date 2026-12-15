@@ -57,7 +57,7 @@ namespace BusinessEmpire.EditorTools
             Debug.Log("[M8] CCTV cameras, alerts and security guard set up.");
         }
 
-        static void AddCamera(Transform parent, int order, string name, Vector3 position, Vector3 lookAt, Material housing, Material lens)
+        internal static void AddCamera(Transform parent, int order, string name, Vector3 position, Vector3 lookAt, Material housing, Material lens)
         {
             var root = new GameObject($"CCTV_{order + 1}_{name.Replace(' ', '_')}");
             root.transform.SetParent(parent, false);

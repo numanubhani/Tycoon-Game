@@ -9,6 +9,7 @@ using BusinessEmpire.Employees;
 using BusinessEmpire.Inventory;
 using BusinessEmpire.Missions;
 using BusinessEmpire.Player;
+using BusinessEmpire.Restaurants;
 using BusinessEmpire.Suppliers;
 using BusinessEmpire.World;
 using UnityEngine;
@@ -37,6 +38,9 @@ namespace BusinessEmpire.UI
         [Header("Sizes (reference 1920x1080)")]
         [SerializeField] Vector2 phoneBodySize = new Vector2(1500f, 880f);
         [SerializeField] Vector2 monitorBodySize = new Vector2(1780f, 1010f);
+        [Tooltip("The phone is held upright on the left of the screen, so the game stays visible on the right.")]
+        [SerializeField] Vector2 portraitPhoneSize = new Vector2(600f, 1010f);
+        [SerializeField] float portraitLeftMargin = 40f;
 
         public const string ShowFpsKey = "Settings.ShowFps";
 
@@ -88,9 +92,23 @@ namespace BusinessEmpire.UI
         RectTransform content;
         ScrollRect scroll;
         Text homeLabel;
+        RectTransform screenRect;
+        RectTransform cameraDot;
+        Image dimOverlay;
+        GridLayoutGroup appGrid;
+        RectTransform appGridRect;
+        HorizontalLayoutGroup navLayout;
+        readonly List<(LayoutElement element, Text label, string wide, string narrow)> navButtons = new List<(LayoutElement, Text, string, string)>();
+        readonly List<Text> tabLabels = new List<Text>();
+        readonly List<RectTransform> appIcons = new List<RectTransform>();
+
+        /// <summary>Phone mode: upright on the left. Computer mode: big landscape monitor in the middle.</summary>
+        bool Portrait => !computerMode;
 
         PhoneScreen screen = PhoneScreen.Home;
         PhoneApp app = PhoneApp.Report;
+        int restaurantTab;
+        RestaurantBusiness restaurant;
         bool computerMode;
         string feedback = string.Empty;
         string builtSignature;
@@ -127,6 +145,7 @@ namespace BusinessEmpire.UI
             input = FindAnyObjectByType<PlayerInputReader>();
             alertCenter = FindAnyObjectByType<AlertCenter>();
             cctv = FindAnyObjectByType<CCTVManager>();
+            restaurant = FindAnyObjectByType<RestaurantBusiness>();
             if (alertCenter != null) alertCenter.Posted += ShowToast;
 
             if (phoneButton != null)
@@ -144,12 +163,61 @@ namespace BusinessEmpire.UI
         public void Open(bool computer)
         {
             computerMode = computer;
-            body.sizeDelta = computer ? monitorBodySize : phoneBodySize;
+            ApplyLayout();
             bodyImage.color = computer ? MonitorBezel : Bezel;
             homeLabel.text = computer ? "Desktop" : "Home";
             window.SetActive(true);
             feedback = string.Empty;
             ShowScreen(computer ? PhoneScreen.StoreManager : PhoneScreen.Home);
+        }
+
+        /// <summary>Upright phone on the left, or landscape monitor in the middle.</summary>
+        void ApplyLayout()
+        {
+            if (Portrait)
+            {
+                body.anchorMin = body.anchorMax = new Vector2(0f, 0.5f);
+                body.pivot = new Vector2(0f, 0.5f);
+                body.anchoredPosition = new Vector2(portraitLeftMargin, 0f);
+                body.sizeDelta = portraitPhoneSize;
+                screenRect.offsetMin = new Vector2(18f, 58f);
+                screenRect.offsetMax = new Vector2(-18f, -58f);
+                cameraDot.anchorMin = cameraDot.anchorMax = new Vector2(0.5f, 1f);
+                cameraDot.anchoredPosition = new Vector2(0f, -29f);
+                dimOverlay.color = new Color(0f, 0f, 0f, 0.3f);
+                appGrid.cellSize = new Vector2(160f, 175f);
+                appGrid.spacing = new Vector2(14f, 14f);
+                appGrid.constraintCount = 3;
+                appGridRect.offsetMax = new Vector2(0f, 580f);
+                navLayout.spacing = 14f;
+            }
+            else
+            {
+                body.anchorMin = body.anchorMax = new Vector2(0.5f, 0.5f);
+                body.pivot = new Vector2(0.5f, 0.5f);
+                body.anchoredPosition = Vector2.zero;
+                body.sizeDelta = monitorBodySize;
+                screenRect.offsetMin = new Vector2(60f, 24f);
+                screenRect.offsetMax = new Vector2(-60f, -24f);
+                cameraDot.anchorMin = cameraDot.anchorMax = new Vector2(0f, 0.5f);
+                cameraDot.anchoredPosition = new Vector2(30f, 0f);
+                dimOverlay.color = new Color(0f, 0f, 0f, 0.55f);
+                appGrid.cellSize = new Vector2(200f, 210f);
+                appGrid.spacing = new Vector2(60f, 24f);
+                appGrid.constraintCount = 4;
+                appGridRect.offsetMax = new Vector2(0f, 470f);
+                navLayout.spacing = 120f;
+            }
+            foreach (var (element, label, wide, narrow) in navButtons)
+            {
+                element.preferredWidth = Portrait ? 170f : 240f;
+                label.fontSize = Portrait ? 26 : 30;
+                label.text = Portrait ? narrow : wide;
+            }
+            if (homeLabel != null) homeLabel.text = computerMode ? "Desktop" : "Home";
+            foreach (var t in tabLabels) t.fontSize = Portrait ? 22 : 30;
+            if (titleText != null) titleText.fontSize = Portrait ? 28 : 36;
+            foreach (var icon in appIcons) icon.sizeDelta = Portrait ? new Vector2(118f, 118f) : new Vector2(150f, 150f);
         }
 
         public void Close()
@@ -173,10 +241,22 @@ namespace BusinessEmpire.UI
             if (scroll != null) scroll.verticalNormalizedPosition = 1f;
         }
 
-        void ShowTab(PhoneApp tab)
+        void OnTab(int index)
         {
-            app = tab;
-            ShowScreen(PhoneScreen.StoreManager);
+            if (screen == PhoneScreen.Restaurant) restaurantTab = index;
+            else app = (PhoneApp)index;
+            ShowScreen(screen == PhoneScreen.Restaurant ? PhoneScreen.Restaurant : PhoneScreen.StoreManager);
+        }
+
+        void SetTabs(int selected, params string[] labels)
+        {
+            var buttons = new[] { reportTab, stockTab, ordersTab, staffTab };
+            Color off = new Color(0.22f, 0.25f, 0.3f);
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                buttons[i].GetComponentInChildren<Text>().text = labels[i];
+                buttons[i].image.color = i == selected ? Accent : off;
+            }
         }
 
         void Back()
@@ -205,7 +285,8 @@ namespace BusinessEmpire.UI
         string Signature() =>
             $"{screen}|{app}|{account?.PastDays.Count}|{supplier?.Pending.Count}|{feedback}|{roster?.Staff.Count}|{roster?.Candidates.Count}|" +
             $"{(roster != null && roster.Notes.Count > 0 ? roster.Notes[0] : "")}|{guide?.Step}|{missions?.Missions.Count}|{CountVisited()}|" +
-            $"{(screen == PhoneScreen.Alerts && alertCenter != null ? alertCenter.Alerts.Count : 0)}|{cctv?.WatchedIndex}";
+            $"{(screen == PhoneScreen.Alerts && alertCenter != null ? alertCenter.Alerts.Count : 0)}|{cctv?.WatchedIndex}|" +
+            $"{restaurantTab}|{restaurant?.Owned}|{restaurant?.Roster?.Staff.Count}|{restaurant?.Roster?.Candidates.Count}|{restaurant?.PendingSupplyCount}|{restaurant?.Ledger?.PastDays.Count}";
 
         int CountVisited()
         {
@@ -244,7 +325,7 @@ namespace BusinessEmpire.UI
             RefreshChrome();
             if (home) return;
 
-            bool tabs = screen == PhoneScreen.StoreManager;
+            bool tabs = screen == PhoneScreen.StoreManager || (screen == PhoneScreen.Restaurant && restaurant != null && restaurant.Owned);
             tabsRow.gameObject.SetActive(tabs);
             scrollRect.offsetMax = new Vector2(-16f, tabs ? -150f : -80f);
 
@@ -258,7 +339,7 @@ namespace BusinessEmpire.UI
                         PhoneApp.Orders => "Order Stock",
                         _ => "Staff"
                     });
-                    HighlightTabs();
+                    SetTabs((int)app, "Report", "Stock & Prices", "Orders", "Staff");
                     switch (app)
                     {
                         case PhoneApp.Report: BuildReport(); break;
@@ -272,18 +353,11 @@ namespace BusinessEmpire.UI
                 case PhoneScreen.Settings: titleText.text = "Settings"; BuildSettings(); break;
                 case PhoneScreen.Alerts: titleText.text = "Alerts"; BuildAlerts(); break;
                 case PhoneScreen.CCTV: titleText.text = "CCTV - live cameras"; BuildCCTV(); break;
+                case PhoneScreen.Restaurant: BuildRestaurant(); break;
+                case PhoneScreen.Empire: titleText.text = "Empire - all your businesses"; BuildEmpire(); break;
             }
             foreach (var (text, value) in liveTexts) text.text = value();
             foreach (var a in liveActions) a();
-        }
-
-        void HighlightTabs()
-        {
-            Color off = new Color(0.22f, 0.25f, 0.3f);
-            reportTab.image.color = app == PhoneApp.Report ? Accent : off;
-            stockTab.image.color = app == PhoneApp.StockAndPrices ? Accent : off;
-            ordersTab.image.color = app == PhoneApp.Orders ? Accent : off;
-            staffTab.image.color = app == PhoneApp.Staff ? Accent : off;
         }
 
         // ---------------- phone chrome (built once) ----------------
@@ -294,8 +368,8 @@ namespace BusinessEmpire.UI
             window.transform.SetParent(transform, false);
             Stretch((RectTransform)window.transform, Vector2.zero, Vector2.zero);
 
-            var overlay = MakeImage("Dim", window.transform, null, new Color(0f, 0f, 0f, 0.55f));
-            Stretch(overlay.rectTransform, Vector2.zero, Vector2.zero);
+            dimOverlay = MakeImage("Dim", window.transform, null, new Color(0f, 0f, 0f, 0.55f));
+            Stretch(dimOverlay.rectTransform, Vector2.zero, Vector2.zero);
 
             bodyImage = MakeImage("PhoneBody", window.transform, roundedSprite, Bezel);
             body = bodyImage.rectTransform;
@@ -304,6 +378,7 @@ namespace BusinessEmpire.UI
 
             // Camera dot on the left bezel (the phone is held sideways)
             var cam = MakeImage("CameraDot", body, knobSprite, new Color(0.15f, 0.15f, 0.18f));
+            cameraDot = cam.rectTransform;
             cam.rectTransform.anchorMin = cam.rectTransform.anchorMax = new Vector2(0f, 0.5f);
             cam.rectTransform.anchoredPosition = new Vector2(30f, 0f);
             cam.rectTransform.sizeDelta = new Vector2(18f, 18f);
@@ -311,6 +386,7 @@ namespace BusinessEmpire.UI
             var screenImage = MakeImage("Screen", body, roundedSprite, Wallpaper);
             var screenRt = screenImage.rectTransform;
             Stretch(screenRt, new Vector2(60f, 24f), new Vector2(-60f, -24f));
+            screenRect = screenRt;
 
             // Status bar
             var status = MakeImage("StatusBar", screenRt, null, new Color(0f, 0f, 0f, 0.35f));
@@ -328,15 +404,15 @@ namespace BusinessEmpire.UI
             navRt.pivot = new Vector2(0.5f, 0f);
             navRt.offsetMin = new Vector2(0f, 0f);
             navRt.offsetMax = new Vector2(0f, 76f);
-            var navLayout = nav.gameObject.AddComponent<HorizontalLayoutGroup>();
+            navLayout = nav.gameObject.AddComponent<HorizontalLayoutGroup>();
             navLayout.childAlignment = TextAnchor.MiddleCenter;
             navLayout.spacing = 120f;
             navLayout.padding = new RectOffset(0, 0, 8, 8);
             navLayout.childControlWidth = navLayout.childControlHeight = true;
             navLayout.childForceExpandWidth = navLayout.childForceExpandHeight = false;
-            NavButton(navRt, "<  Back", Back);
-            homeLabel = NavButton(navRt, "Home", () => ShowScreen(PhoneScreen.Home));
-            NavButton(navRt, "Close  X", Close);
+            NavButton(navRt, "<  Back", "<  Back", Back);
+            homeLabel = NavButton(navRt, "Home", "Home", () => ShowScreen(PhoneScreen.Home));
+            NavButton(navRt, "Close  X", "Close", Close);
 
             // Pages
             var pages = new GameObject("Pages", typeof(RectTransform)).GetComponent<RectTransform>();
@@ -347,7 +423,7 @@ namespace BusinessEmpire.UI
             BuildToast();
         }
 
-        Text NavButton(RectTransform parent, string label, Action onClick)
+        Text NavButton(RectTransform parent, string label, string narrowLabel, Action onClick)
         {
             var go = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(parent, false);
@@ -360,6 +436,7 @@ namespace BusinessEmpire.UI
             le.preferredHeight = 60f;
             go.GetComponent<Button>().onClick.AddListener(() => onClick());
             var t = MakeText(go.transform, "Label", label, 30, Color.white, TextAnchor.MiddleCenter);
+            navButtons.Add((le, t, label, narrowLabel));
             Stretch(t.rectTransform, Vector2.zero, Vector2.zero);
             t.fontStyle = FontStyle.Bold;
             return t;
@@ -372,26 +449,32 @@ namespace BusinessEmpire.UI
             rt.SetParent(pages, false);
             Stretch(rt, Vector2.zero, Vector2.zero);
 
-            homeClock = MakeText(rt, "Clock", "09:00", 120, Color.white, TextAnchor.MiddleCenter);
-            TopStrip(homeClock.rectTransform, 20f, 150f, 0f, 0f);
+            homeClock = MakeText(rt, "Clock", "09:00", 92, Color.white, TextAnchor.MiddleCenter);
+            TopStrip(homeClock.rectTransform, 4f, 110f, 0f, 0f);
             homeClock.fontStyle = FontStyle.Bold;
-            homeInfo = MakeText(rt, "Info", "", 32, new Color(0.85f, 0.9f, 1f), TextAnchor.UpperCenter);
-            TopStrip(homeInfo.rectTransform, 175f, 100f, 0f, 0f);
+            homeInfo = MakeText(rt, "Info", "", 28, new Color(0.85f, 0.9f, 1f), TextAnchor.UpperCenter);
+            TopStrip(homeInfo.rectTransform, 112f, 70f, 0f, 0f);
 
-            var grid = new GameObject("Apps", typeof(RectTransform), typeof(HorizontalLayoutGroup)).GetComponent<RectTransform>();
+            // Two rows of four apps
+            var grid = new GameObject("Apps", typeof(RectTransform), typeof(GridLayoutGroup)).GetComponent<RectTransform>();
             grid.SetParent(rt, false);
             grid.anchorMin = new Vector2(0f, 0f);
             grid.anchorMax = new Vector2(1f, 0f);
             grid.pivot = new Vector2(0.5f, 0f);
-            grid.offsetMin = new Vector2(0f, 40f);
-            grid.offsetMax = new Vector2(0f, 300f);
-            var layout = grid.GetComponent<HorizontalLayoutGroup>();
+            grid.offsetMin = new Vector2(0f, 14f);
+            grid.offsetMax = new Vector2(0f, 470f);
+            var layout = grid.GetComponent<GridLayoutGroup>();
+            appGrid = layout;
+            appGridRect = grid;
+            layout.cellSize = new Vector2(200f, 210f);
+            layout.spacing = new Vector2(60f, 24f);
             layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.spacing = 26f;
-            layout.childControlWidth = layout.childControlHeight = true;
-            layout.childForceExpandWidth = layout.childForceExpandHeight = false;
+            layout.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            layout.constraintCount = 4;
 
             AppIcon(grid, "Store Manager", "$", new Color(0.2f, 0.65f, 0.35f), () => ShowScreen(PhoneScreen.StoreManager));
+            AppIcon(grid, "Restaurant", "R", new Color(0.85f, 0.45f, 0.15f), () => ShowScreen(PhoneScreen.Restaurant));
+            AppIcon(grid, "Empire", "E", new Color(0.55f, 0.4f, 0.8f), () => ShowScreen(PhoneScreen.Empire));
             AppIcon(grid, "Missions", "*", new Color(0.92f, 0.58f, 0.18f), () => ShowScreen(PhoneScreen.Missions));
             alertsIconLabel = AppIcon(grid, "Alerts", "!", new Color(0.85f, 0.3f, 0.3f), () => ShowScreen(PhoneScreen.Alerts));
             AppIcon(grid, "CCTV", "\u25CF", new Color(0.2f, 0.22f, 0.28f), () => ShowScreen(PhoneScreen.CCTV));
@@ -412,10 +495,11 @@ namespace BusinessEmpire.UI
             irt.anchorMin = irt.anchorMax = new Vector2(0.5f, 1f);
             irt.pivot = new Vector2(0.5f, 1f);
             irt.anchoredPosition = Vector2.zero;
-            irt.sizeDelta = new Vector2(180f, 180f);
+            irt.sizeDelta = new Vector2(150f, 150f);
+            appIcons.Add(irt);
             var button = icon.gameObject.AddComponent<Button>();
             button.onClick.AddListener(() => onClick());
-            var g = MakeText(icon.transform, "Glyph", glyph, 96, Color.white, TextAnchor.MiddleCenter);
+            var g = MakeText(icon.transform, "Glyph", glyph, 80, Color.white, TextAnchor.MiddleCenter);
             Stretch(g.rectTransform, Vector2.zero, Vector2.zero);
             g.fontStyle = FontStyle.Bold;
 
@@ -447,10 +531,10 @@ namespace BusinessEmpire.UI
             hl.spacing = 12f;
             hl.childControlWidth = hl.childControlHeight = true;
             hl.childForceExpandWidth = hl.childForceExpandHeight = true;
-            reportTab = TabButton("Report", () => ShowTab(PhoneApp.Report));
-            stockTab = TabButton("Stock & Prices", () => ShowTab(PhoneApp.StockAndPrices));
-            ordersTab = TabButton("Orders", () => ShowTab(PhoneApp.Orders));
-            staffTab = TabButton("Staff", () => ShowTab(PhoneApp.Staff));
+            reportTab = TabButton("Report", () => OnTab(0));
+            stockTab = TabButton("Stock & Prices", () => OnTab(1));
+            ordersTab = TabButton("Orders", () => OnTab(2));
+            staffTab = TabButton("Staff", () => OnTab(3));
 
             var viewport = new GameObject("Scroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect)).GetComponent<RectTransform>();
             viewport.SetParent(rt, false);
@@ -493,6 +577,7 @@ namespace BusinessEmpire.UI
             var t = MakeText(go.transform, "Label", label, 30, Color.white, TextAnchor.MiddleCenter);
             Stretch(t.rectTransform, Vector2.zero, Vector2.zero);
             t.fontStyle = FontStyle.Bold;
+            tabLabels.Add(t);
             return b;
         }
 
@@ -563,6 +648,8 @@ namespace BusinessEmpire.UI
             ReportLine("Salaries", () => "- " + Money.Format(account.Today.SalariesCents) + SalaryHint());
             ReportLine("Hiring fees", () => "- " + Money.Format(account.Today.HiringFeesCents));
             ReportLine("Mission rewards", () => "+ " + Money.Format(account.Today.OtherIncomeCents));
+            ReportLine("Supplies sold to your restaurant", () => account.Today.SuppliedToRestaurantCents > 0
+                ? $"+ {Money.Format(account.Today.SuppliedToRestaurantCents)}  (profit {Money.Format(account.Today.SuppliedToRestaurantCents - account.Today.SuppliedCostCents)})" : "-");
             ReportLine("Stolen goods (shrinkage)", () => "- " + Money.Format(account.Today.TheftLossCents),
                 color: () => account.Today.TheftLossCents > 0 ? new Color(1f, 0.5f, 0.5f) : Color.white);
             ReportLine("Net profit", () => Money.Format(account.Today.NetProfitCents), bold: true,
@@ -758,6 +845,14 @@ namespace BusinessEmpire.UI
                 Spacer();
             }
 
+            if (restaurant != null && !restaurant.Owned && account != null)
+            {
+                Heading("Big goal");
+                var goal = Row(56f);
+                AddLiveText(goal, () => $"Buy {restaurant.DisplayName}: {Money.Format(account.BalanceCents)} of {Money.Format(restaurant.PurchasePriceCents)}  ({Mathf.Clamp01((float)account.BalanceCents / restaurant.PurchasePriceCents) * 100f:0}%)",
+                    28, () => new Color(1f, 0.85f, 0.4f), 0f, flexible: true);
+                Spacer();
+            }
             Heading("Today's missions");
             if (missions == null || missions.Missions.Count == 0)
             {
@@ -782,10 +877,11 @@ namespace BusinessEmpire.UI
         {
             if (travel == null) { Heading("No map in this scene."); return; }
 
-            var row = Row(420f);
+            var row = Row(Portrait ? 270f : 420f, false);
             var mapBg = MakeImage("Map", row, roundedSprite, new Color(0.2f, 0.36f, 0.22f));
             var mapLe = mapBg.gameObject.AddComponent<LayoutElement>();
-            mapLe.preferredWidth = 840f;
+            if (Portrait) mapLe.flexibleWidth = 1f;
+            else mapLe.preferredWidth = 840f;
             var mapRt = mapBg.rectTransform;
             if (cityMap != null)
             {
@@ -796,7 +892,8 @@ namespace BusinessEmpire.UI
             {
                 var p = travel.Point(d);
                 if (p == null) continue;
-                var marker = MapDot(mapRt, d == TravelDestination.Home ? "H" : "S", d == TravelDestination.Home ? new Color(0.35f, 0.65f, 1f) : new Color(0.3f, 0.85f, 0.4f), 44f, roundedSprite);
+                var marker = MapDot(mapRt, d == TravelDestination.Home ? "H" : d == TravelDestination.Restaurant ? "R" : "S",
+                    d == TravelDestination.Home ? new Color(0.35f, 0.65f, 1f) : d == TravelDestination.Restaurant ? new Color(0.95f, 0.5f, 0.15f) : new Color(0.3f, 0.85f, 0.4f), 44f, roundedSprite);
                 PlaceOnMap(marker, p.transform.position);
             }
             if (travel.Car != null)
@@ -807,8 +904,8 @@ namespace BusinessEmpire.UI
             var you = MapDot(mapRt, "", Color.white, 26f, knobSprite);
             liveActions.Add(() => PlaceOnMap(you, travel.PlayerPosition));
 
-            var legend = AddText(row, "", 26, new Color(0.85f, 0.88f, 0.92f), flexible: true);
-            legend.text = "<b>Map</b>\n\n<color=#59A6FF>H</color>  Home\n<color=#4DD966>S</color>  Your grocery store\n<color=#FF9933>■</color>  Your car\n<color=#FFFFFF>●</color>  You\n\n" +
+            var legend = AddText(Portrait ? Row(230f, false) : row, "", 26, new Color(0.85f, 0.88f, 0.92f), flexible: true);
+            legend.text = "<b>Map</b>\n\n<color=#59A6FF>H</color>  Home\n<color=#4DD966>S</color>  Your grocery store\n<color=#F28026>R</color>  Tycoon Burger (restaurant)\n<color=#FF9933>■</color>  Your car\n<color=#FFFFFF>●</color>  You\n\n" +
                           $"Fast travel takes {travel.FastTravelMinutes:0} min of game time and brings your car with you.";
             legend.alignment = TextAnchor.UpperLeft;
             legend.verticalOverflow = VerticalWrapMode.Overflow;
@@ -910,8 +1007,8 @@ namespace BusinessEmpire.UI
             var rt = bg.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -78f);
-            rt.sizeDelta = new Vector2(1100f, 74f);
+            rt.anchoredPosition = new Vector2(250f, -78f);   // right of the upright phone
+            rt.sizeDelta = new Vector2(1000f, 74f);
             bg.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 toast.SetActive(false);
@@ -964,9 +1061,11 @@ namespace BusinessEmpire.UI
             cctvIndex = cctv.WatchedIndex;
             var cam = cctv.Watched;
 
-            var row = Row(470f);
+            var row = Row(Portrait ? 300f : 470f, false);
             var screenBg = MakeImage("Feed", row, null, Color.black);
-            screenBg.gameObject.AddComponent<LayoutElement>().preferredWidth = 836f;
+            var feedLe = screenBg.gameObject.AddComponent<LayoutElement>();
+            if (Portrait) feedLe.flexibleWidth = 1f;
+            else feedLe.preferredWidth = 836f;
             var raw = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
             raw.transform.SetParent(screenBg.transform, false);
             Stretch(raw.rectTransform, new Vector2(4f, 4f), new Vector2(-4f, -4f));
@@ -979,7 +1078,8 @@ namespace BusinessEmpire.UI
             liveTexts.Add((rec, () => $"\u25CF REC   Day {(clock != null ? clock.Day : 1)}  {(clock != null ? clock.TimeText : "")}"));
 
             var column = new GameObject("Cameras", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
-            column.transform.SetParent(row, false);
+            // Upright phone: camera buttons go under the picture
+            column.transform.SetParent(Portrait ? Row(cctv.Cameras.Count * 66f, false) : row, false);
             column.GetComponent<LayoutElement>().flexibleWidth = 1f;
             var vl = column.GetComponent<VerticalLayoutGroup>();
             vl.spacing = 10f;
@@ -990,7 +1090,7 @@ namespace BusinessEmpire.UI
             {
                 int index = i;
                 var b = AddButton((RectTransform)column.transform, $"{i + 1}. {cctv.Cameras[i].DisplayName}", 0f, () => { cctvIndex = index; cctv.Watch(index); Rebuild(); });
-                b.GetComponent<LayoutElement>().preferredHeight = 76f;
+                b.GetComponent<LayoutElement>().preferredHeight = Portrait ? 56f : 76f;
                 if (i != cctvIndex) b.image.color = new Color(0.22f, 0.25f, 0.3f);
             }
 
@@ -1007,6 +1107,213 @@ namespace BusinessEmpire.UI
         }
 
         Color SuspiciousColor() => SuspiciousText().StartsWith("Warning") ? new Color(1f, 0.45f, 0.45f) : new Color(0.6f, 0.9f, 0.6f);
+
+        // ---------------- Restaurant app (M9) ----------------
+
+        void BuildRestaurant()
+        {
+            if (restaurant == null) { titleText.text = "Restaurant"; Heading("There is no restaurant in this city yet."); return; }
+            if (!restaurant.Owned) { BuildRestaurantForSale(); return; }
+
+            string[] names = { "Overview", "Menu", "Kitchen", "Staff" };
+            titleText.text = $"{restaurant.DisplayName}  ·  {names[restaurantTab]}";
+            SetTabs(restaurantTab, names);
+            switch (restaurantTab)
+            {
+                case 0: BuildRestaurantOverview(); break;
+                case 1: BuildRestaurantMenu(); break;
+                case 2: BuildRestaurantKitchen(); break;
+                default: BuildRestaurantStaff(); break;
+            }
+        }
+
+        void BuildRestaurantForSale()
+        {
+            titleText.text = $"{restaurant.DisplayName}  ·  for sale";
+            Heading("A sit-down fast-food restaurant right next to your grocery store.");
+            ReportLine("Price", () => Money.Format(restaurant.PurchasePriceCents), bold: true);
+            ReportLine("Your money", () => Money.Format(account != null ? account.BalanceCents : 0),
+                color: () => restaurant.CanAffordPurchase ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.6f, 0.5f));
+            ReportLine("Menu", () => "burgers, fries, pizza, fried chicken, hot dogs, chicken sandwiches, cola, milkshakes");
+            ReportLine("Seats", () => $"{restaurant.Tables.Count} tables");
+            ReportLine("Supplies", () => "ingredients come from YOUR grocery store (it earns a 10% markup)");
+            ReportLine("Staff", () => "chefs cook, waiters take orders and serve, a manager re-orders ingredients");
+            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+            ButtonRow($"Buy for {Money.Format(restaurant.PurchasePriceCents)}", 420f, () => { restaurant.Buy(out feedback); Rebuild(); });
+            Heading("You can also buy it at the FOR SALE sign by the restaurant door.");
+        }
+
+        void BuildRestaurantOverview()
+        {
+            var ledger = restaurant.Ledger;
+            Heading(() => restaurant.IsOpen ? $"OPEN  ·  {restaurant.Tables.Count} tables" : restaurant.ClosedReason);
+            if (ledger == null) return;
+            ReportLine("Guests served", () => ledger.Today.Diners.ToString());
+            ReportLine("Left unhappy", () => ledger.Today.LeftUnhappy.ToString(),
+                color: () => ledger.Today.LeftUnhappy > 0 ? new Color(1f, 0.7f, 0.45f) : Color.white);
+            ReportLine("Revenue", () => Money.Format(ledger.Today.RevenueCents));
+            ReportLine("   Cash / Card / Mobile NFC", () => $"{Money.Format(ledger.Today.CashCents)} / {Money.Format(ledger.Today.CardCents)} / {Money.Format(ledger.Today.NfcCents)}");
+            ReportLine("Food cost (ingredients used)", () => "- " + Money.Format(ledger.Today.FoodCostCents));
+            ReportLine("Gross profit", () => Money.Format(ledger.Today.GrossProfitCents), bold: true);
+            ReportLine("Rent + electricity", () => ledger.Today.RentCents + ledger.Today.ElectricityCents > 0
+                ? "- " + Money.Format(ledger.Today.RentCents + ledger.Today.ElectricityCents)
+                : $"(day end: {Money.Format(ledger.RentPerDayCents + ledger.ElectricityPerDayCents)})");
+            ReportLine("Salaries", () => ledger.Today.SalariesCents > 0 ? "- " + Money.Format(ledger.Today.SalariesCents)
+                : $"(day end: {Money.Format(restaurant.Roster != null ? restaurant.Roster.TotalDailySalariesCents : 0)})");
+            ReportLine("Hiring fees", () => "- " + Money.Format(ledger.Today.HiringFeesCents));
+            ReportLine("Net profit so far", () => Money.Format(ledger.Today.NetProfitCents), bold: true,
+                color: () => ledger.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
+            ReportLine("Ingredients bought today", () => Money.Format(ledger.Today.SuppliesBoughtCents));
+            ReportLine("Tables in use / orders in the kitchen", () =>
+            {
+                int used = 0;
+                foreach (var t in restaurant.Tables) if (t.State != TableState.Free) used++;
+                return $"{used}/{restaurant.Tables.Count}  ·  {restaurant.Orders.Count} orders";
+            });
+            if (ledger.PastDays.Count > 0)
+            {
+                Spacer();
+                Heading("Previous days");
+                for (int i = ledger.PastDays.Count - 1; i >= 0; i--)
+                {
+                    var d = ledger.PastDays[i];
+                    ReportLine($"Day {d.Day}  ·  {d.Diners} guests", () => $"revenue {Money.Format(d.RevenueCents)}  ·  net {Money.Format(d.NetProfitCents)}");
+                }
+            }
+        }
+
+        void BuildRestaurantMenu()
+        {
+            Heading("Tap - / + to change a price by 25c. Higher prices: fewer guests order it.");
+            foreach (var item in restaurant.Menu.Items)
+            {
+                if (item == null) continue;
+                var m = item;
+                long cost = 0;
+                foreach (var r in m.Recipe) if (r.Ingredient != null) cost += restaurant.UnitCost(r.Ingredient) * r.Units;
+                var row = Row(64f);
+                AddText(row, $"{m.DisplayName}  <color=#9AA6B8>({m.Kind})</color>", 28, Color.white, flexible: true);
+                AddLiveText(row, () => restaurant.CanMake(m) ? "available" : "out of ingredients", 24, 230f,
+                    () => restaurant.CanMake(m) ? new Color(0.6f, 0.95f, 0.6f) : new Color(1f, 0.5f, 0.5f));
+                AddLiveText(row, () => $"{Money.Format(restaurant.PriceOf(m))}  (cost {Money.Format(cost)})", 26, 300f,
+                    () => restaurant.PriceOf(m) > m.PriceCents ? new Color(1f, 0.8f, 0.45f) : Color.white);
+                AddButton(row, "-", 70f, () => restaurant.SetPrice(m, restaurant.PriceOf(m) - 25));
+                AddButton(row, "+", 70f, () => restaurant.SetPrice(m, restaurant.PriceOf(m) + 25));
+            }
+        }
+
+        void BuildRestaurantKitchen()
+        {
+            Heading($"Ingredients come from your grocery store at cost + {restaurant.SupplyMarkup * 100f:0}% (delivered in about 25 s).");
+            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+            long restock = restaurant.RestockCostCents();
+            ButtonRow(restock > 0 ? $"Restock everything low ({Money.Format(restock)})" : "Kitchen is well stocked", 560f, () =>
+            {
+                int n = restaurant.OrderRestock();
+                feedback = n > 0 ? $"Ordered {n} ingredient(s) from your grocery store." : "Nothing needed (or not enough money).";
+                Rebuild();
+            });
+            foreach (var ingredient in restaurant.Menu.Ingredients)
+            {
+                if (ingredient == null) continue;
+                var i = ingredient;
+                var row = Row(62f);
+                AddText(row, i.DisplayName, 28, Color.white, flexible: true);
+                AddLiveText(row, () =>
+                {
+                    int way = restaurant.UnitsOnTheWay(i);
+                    return $"{restaurant.Units(i)}/{i.Capacity}" + (way > 0 ? $"  (+{way} coming)" : string.Empty);
+                }, 26, 260f, () => restaurant.Units(i) == 0 ? new Color(1f, 0.5f, 0.5f) : restaurant.Units(i) < i.Capacity / 4 ? new Color(1f, 0.8f, 0.45f) : Color.white);
+                AddText(row, $"pack of {i.PackUnits}  {Money.Format(Mathf.RoundToInt(i.PackCostCents * (1f + restaurant.SupplyMarkup)))}", 24,
+                    new Color(0.85f, 0.88f, 0.92f), width: 260f);
+                AddButton(row, "Order", 130f, () => { restaurant.OrderSupplies(i, 1, out feedback); Rebuild(); });
+            }
+        }
+
+        void BuildRestaurantStaff()
+        {
+            var roster = restaurant.Roster;
+            if (roster == null) { Heading("No staff system."); return; }
+            Heading(() => $"Staff: {roster.Staff.Count}  ·  salaries {Money.Format(roster.TotalDailySalariesCents)}/day  ·  " +
+                          (roster.HasCrew ? "ready to open" : "needs a chef AND a waiter to open"));
+            if (!string.IsNullOrEmpty(feedback)) Heading(feedback);
+            foreach (var employee in roster.Staff)
+            {
+                var e = employee;
+                var role = roster.RoleDef(e.Role);
+                var row = Row(64f);
+                AddText(row, $"{e.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
+                AddLiveText(row, () => { var w = roster.WorkerOf(e); return w != null ? w.Status : "-"; }, 24, () => new Color(0.85f, 0.88f, 0.92f), 0f, flexible: true);
+                AddText(row, $"{Money.Format(e.DailySalaryCents)}/day", 26, Color.white, width: 170f);
+                AddButton(row, "Fire", 110f, () => { roster.Fire(e); feedback = $"{e.Name} was let go."; Rebuild(); });
+            }
+            Spacer();
+            Heading("Candidates   (skills 1-5: Speed / Service / Reliability)");
+            foreach (var candidate in roster.Candidates)
+            {
+                var c = candidate;
+                var role = roster.RoleDef(c.Role);
+                if (role == null) continue;
+                var row = Row(64f);
+                AddText(row, $"{c.Name}  ·  {role.DisplayName}", 28, role.UniformColor, width: 360f);
+                AddText(row, $"{Stars(c.Efficiency)} / {Stars(c.CustomerService)} / {Stars(c.Reliability)}   {c.ExperienceYears} yrs", 24,
+                    new Color(0.85f, 0.88f, 0.92f), flexible: true);
+                AddText(row, $"{Money.Format(c.DailySalaryCents)}/day\nfee {Money.Format(role.HiringFeeCents)}", 22, Color.white, width: 170f);
+                bool full = roster.CountOf(c.Role) >= role.MaxPerStore;
+                AddButton(row, full ? "Full" : "Hire", 120f, () =>
+                {
+                    feedback = roster.Hire(c) ? $"Hired {c.Name} as {role.DisplayName} (fee {Money.Format(role.HiringFeeCents)})." : roster.LastHireError;
+                    Rebuild();
+                });
+            }
+            ButtonRow("New candidates", 300f, () => { roster.RefreshCandidates(); feedback = "New candidates are in."; Rebuild(); });
+        }
+
+        // ---------------- Empire app (M9) ----------------
+
+        void BuildEmpire()
+        {
+            if (account == null) { Heading("No accounts."); return; }
+            var ledger = restaurant != null ? restaurant.Ledger : null;
+            bool owned = restaurant != null && restaurant.Owned;
+
+            ReportLine("Owner wallet (all businesses)", () => Money.Format(account.BalanceCents), bold: true);
+            Spacer();
+            Heading(() => $"Today - Day {account.Day}");
+            ReportLine("Grocery store  ·  revenue", () => Money.Format(account.Today.RevenueCents));
+            ReportLine("Grocery store  ·  net profit so far", () => Money.Format(account.Today.NetProfitCents),
+                color: () => account.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
+            if (owned && ledger != null)
+            {
+                ReportLine($"{restaurant.DisplayName}  ·  revenue", () => Money.Format(ledger.Today.RevenueCents));
+                ReportLine($"{restaurant.DisplayName}  ·  net profit so far", () => Money.Format(ledger.Today.NetProfitCents),
+                    color: () => ledger.Today.NetProfitCents >= 0 ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.5f, 0.5f));
+            }
+            ReportLine("Empire net profit so far", () => Money.Format(account.Today.NetProfitCents + (owned && ledger != null ? ledger.Today.NetProfitCents : 0)), bold: true);
+            Heading("Supplies your grocery store sells to your restaurant are counted once: the store earns the markup, the restaurant pays it.");
+
+            if (!owned && restaurant != null)
+            {
+                Spacer();
+                Heading("Next business");
+                ReportLine($"Buy {restaurant.DisplayName}", () => $"{Money.Format(account.BalanceCents)} of {Money.Format(restaurant.PurchasePriceCents)}  ({Mathf.Clamp01((float)account.BalanceCents / restaurant.PurchasePriceCents) * 100f:0}%)",
+                    color: () => restaurant.CanAffordPurchase ? new Color(0.55f, 0.95f, 0.55f) : new Color(1f, 0.85f, 0.4f));
+            }
+
+            if (account.PastDays.Count > 0)
+            {
+                Spacer();
+                Heading("Previous days (empire net profit)");
+                for (int i = account.PastDays.Count - 1; i >= 0; i--)
+                {
+                    var g = account.PastDays[i];
+                    RestaurantDailyReport r = null;
+                    if (ledger != null) foreach (var d in ledger.PastDays) if (d.Day == g.Day) r = d;
+                    long total = g.NetProfitCents + (r != null ? r.NetProfitCents : 0);
+                    ReportLine($"Day {g.Day}", () => $"grocery {Money.Format(g.NetProfitCents)}" + (r != null ? $"  ·  restaurant {Money.Format(r.NetProfitCents)}" : "") + $"  ·  total {Money.Format(total)}");
+                }
+            }
+        }
 
         // ---------------- Settings app ----------------
 
@@ -1109,7 +1416,10 @@ namespace BusinessEmpire.UI
             return $"{s / 60}:{s % 60:00}";
         }
 
-        RectTransform Row(float height)
+        RectTransform Row(float height) => Row(height, true);
+
+        /// <summary>A row of the app list. In the upright phone rows are taller so text can wrap onto two lines.</summary>
+        RectTransform Row(float height, bool scaleForPortrait)
         {
             var go = new GameObject("Row", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             go.transform.SetParent(content, false);
@@ -1120,7 +1430,8 @@ namespace BusinessEmpire.UI
             layout.childControlHeight = true;
             layout.childForceExpandWidth = false;
             layout.childForceExpandHeight = true;
-            go.GetComponent<LayoutElement>().preferredHeight = height;
+            go.GetComponent<LayoutElement>().preferredHeight = scaleForPortrait && Portrait ? height * 1.3f : height;
+            if (Portrait) layout.spacing = 8f;
             return (RectTransform)go.transform;
         }
 
@@ -1156,7 +1467,7 @@ namespace BusinessEmpire.UI
             go.transform.SetParent(row, false);
             var t = go.GetComponent<Text>();
             t.font = font;
-            t.fontSize = size;
+            t.fontSize = Portrait ? Mathf.RoundToInt(size * 0.85f) : size;
             t.color = color;
             t.text = text;
             t.alignment = TextAnchor.MiddleLeft;
@@ -1164,8 +1475,17 @@ namespace BusinessEmpire.UI
             t.horizontalOverflow = HorizontalWrapMode.Wrap;
             t.verticalOverflow = VerticalWrapMode.Truncate;
             var le = go.GetComponent<LayoutElement>();
-            if (flexible) le.flexibleWidth = 1f;
-            if (width > 0f) le.preferredWidth = width;
+            if (flexible)
+            {
+                le.flexibleWidth = 1f;
+                if (Portrait) le.minWidth = 150f; // labels keep room for whole words
+            }
+            if (width > 0f)
+            {
+                // Upright phone: fixed columns get narrower and may shrink further; text wraps.
+                le.preferredWidth = Portrait ? width * 0.62f : width;
+                le.minWidth = width * 0.4f;
+            }
             return t;
         }
 
@@ -1188,7 +1508,8 @@ namespace BusinessEmpire.UI
             image.sprite = roundedSprite;
             image.type = roundedSprite != null ? Image.Type.Sliced : Image.Type.Simple;
             image.color = Accent;
-            go.GetComponent<LayoutElement>().preferredWidth = width;
+            go.GetComponent<LayoutElement>().preferredWidth = Portrait ? width * 0.62f : width;
+            go.GetComponent<LayoutElement>().minWidth = width * 0.45f;
             var button = go.GetComponent<Button>();
             button.onClick.AddListener(() => onClick());
 

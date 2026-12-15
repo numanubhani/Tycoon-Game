@@ -136,10 +136,21 @@ namespace BusinessEmpire.UI
             if (r.Thefts > 0 || r.ThievesCaught > 0)
                 sb.Append($"Shoplifting   <color=#FF8080>-{Money.Format(r.TheftLossCents)}</color> ({r.Thefts} got away, {r.ThievesCaught} caught)\n");
             if (r.TillWaitCount > 0) sb.Append($"Average wait at the till   {r.AverageTillWaitSeconds:0} s\n");
+            if (r.SuppliedToRestaurantCents > 0) sb.Append($"Supplies sold to your restaurant   {Money.Format(r.SuppliedToRestaurantCents)} (profit {Money.Format(r.SuppliedToRestaurantCents - r.SuppliedCostCents)})\n");
             string colour = r.NetProfitCents >= 0 ? "#7CFC7C" : "#FF8080";
             sb.Append($"\n<size=40><b>Net profit   <color={colour}>{Money.Format(r.NetProfitCents)}</color></b></size>\n");
             sb.Append($"Stock bought today   {Money.Format(r.StockPurchasesCents)}\n");
             sb.Append($"Balance   <b>{Money.Format(r.ClosingBalanceCents)}</b>\n");
+
+            var restaurant = FindAnyObjectByType<BusinessEmpire.Restaurants.RestaurantBusiness>();
+            var rd = restaurant != null && restaurant.Owned && restaurant.Ledger != null ? restaurant.Ledger.LastDay : null;
+            if (rd != null && rd.Day == r.Day)
+            {
+                string rc = rd.NetProfitCents >= 0 ? "#7CFC7C" : "#FF8080";
+                sb.Append($"\n<b>{restaurant.DisplayName}</b>   {rd.Diners} guests ({rd.LeftUnhappy} left unhappy)   revenue {Money.Format(rd.RevenueCents)}   net <color={rc}>{Money.Format(rd.NetProfitCents)}</color>\n");
+                long empire = r.NetProfitCents + rd.NetProfitCents;
+                sb.Append($"<b>Empire net profit   <color={(empire >= 0 ? "#7CFC7C" : "#FF8080")}>{Money.Format(empire)}</color></b>\n");
+            }
 
             if (dayMissions != null && dayMissions.Missions.Count > 0)
             {
@@ -156,6 +167,7 @@ namespace BusinessEmpire.UI
         /// <summary>Two choices under the day summary: sleep now (fast travel home) or drive home yourself.</summary>
         void SetupSummaryButtons()
         {
+            if (summaryText != null) summaryText.fontSize = 27; // room for the restaurant lines (M9)
             var sleepRect = (RectTransform)sleepButton.transform;
             sleepRect.sizeDelta = new Vector2(500f, 100f);
             sleepRect.anchoredPosition = new Vector2(-265f, 80f);

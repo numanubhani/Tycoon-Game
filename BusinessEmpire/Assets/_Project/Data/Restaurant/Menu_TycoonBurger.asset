@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 424e5933dd851aa46ade926fbb8fbe06, type: 3}
+  m_Name: Menu_TycoonBurger
+  m_EditorClassIdentifier: Assembly-CSharp::BusinessEmpire.Restaurants.RestaurantMenu
+  items:
+  - {fileID: 11400000, guid: 203e9a2cd1dbec74688183dbe70ba99f, type: 2}
+  - {fileID: 11400000, guid: ab304f08944e4b945a67831e90d6e226, type: 2}
+  - {fileID: 11400000, guid: 4acc6ba17dcb1494bbe616427b89be3f, type: 2}
+  - {fileID: 11400000, guid: 190f4ac4016123242a3ee7612e33f9dd, type: 2}
+  - {fileID: 11400000, guid: 40694d7edbbbbb94aa4bf33d5b1641e6, type: 2}
+  - {fileID: 11400000, guid: 238b0b18d3901a6459878e69e7c0c987, type: 2}
+  - {fileID: 11400000, guid: 7bf7d2b341a80a04b9e5d7c74b0010b3, type: 2}
+  - {fileID: 11400000, guid: bbbce8a3d8a6f7048b6f7cb0f80e18f7, type: 2}
+  ingredients:
+  - {fileID: 11400000, guid: 75f18d5ab605b534aa2aeb444daf3cd2, type: 2}
+  - {fileID: 11400000, guid: 457e80794b61a3b44a2b9c08951d55c2, type: 2}
+  - {fileID: 11400000, guid: b93712be8432e2349af9e08abc6102f6, type: 2}
+  - {fileID: 11400000, guid: bb84f082b12713845aff2fb6bafadcab, type: 2}
+  - {fileID: 11400000, guid: 23529af23c6375941af23e0b136b9b00, type: 2}
+  - {fileID: 11400000, guid: c6d90f144cab56b47a78c230dca01d7e, type: 2}
+  - {fileID: 11400000, guid: aa8eccc7ef6826243891c4aeb0058f64, type: 2}
+  - {fileID: 11400000, guid: acf48db869b92774f8f1ac9bffc0424e, type: 2}
+  - {fileID: 11400000, guid: ab0ef0d7a2e845842ac75550dbf99aa7, type: 2}
+  - {fileID: 11400000, guid: 442d0f2744bb4584cb1610ebe21a93c7, type: 2}

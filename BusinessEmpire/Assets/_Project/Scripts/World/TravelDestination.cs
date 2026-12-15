@@ -4,6 +4,7 @@ namespace BusinessEmpire.World
     public enum TravelDestination
     {
         Home = 0,
-        GroceryStore = 1
+        GroceryStore = 1,
+        Restaurant = 2
     }
 }

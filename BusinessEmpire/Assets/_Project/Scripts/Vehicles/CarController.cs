@@ -268,7 +268,9 @@ namespace BusinessEmpire.Vehicles
 
         static bool IsPerson(Collider c) =>
             c.GetComponentInParent<BusinessEmpire.Customers.CustomerController>() != null ||
-            c.GetComponentInParent<BusinessEmpire.Employees.EmployeeWorker>() != null;
+            c.GetComponentInParent<BusinessEmpire.Employees.EmployeeWorker>() != null ||
+            c.GetComponentInParent<BusinessEmpire.Restaurants.Diner>() != null ||
+            c.GetComponentInParent<BusinessEmpire.Restaurants.RestaurantWorker>() != null;
 
         // ---------------- visuals ----------------
 

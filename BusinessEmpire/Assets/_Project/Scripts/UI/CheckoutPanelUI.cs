@@ -62,7 +62,7 @@ namespace BusinessEmpire.UI
             bool someoneWaiting = counter.WaitingCount > 0;
             waitingBanner.SetActive(someoneWaiting && !staffed);
             if (someoneWaiting && !staffed)
-                waitingBannerText.text = counter.WaitingCount == 1 ? "A customer is waiting at the checkout" : $"{counter.WaitingCount} customers waiting at the checkout";
+                waitingBannerText.text = counter.WaitingCount == 1 ? "Grocery store: a customer is waiting at the checkout" : $"Grocery store: {counter.WaitingCount} customers waiting at the checkout";
 
             panel.SetActive(atTill);
             if (!atTill) return;

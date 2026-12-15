@@ -124,6 +124,22 @@ namespace BusinessEmpire.SaveSystem
             if (cleanliness != null)
                 foreach (var s in cleanliness.Spots) if (s != null) d.Spills.Add(new SerializableVector3(s.transform.position));
             CaptureLocation(d);
+            var restaurant = FindAnyObjectByType<BusinessEmpire.Restaurants.RestaurantBusiness>();
+            if (restaurant != null)
+            {
+                d.Restaurant = restaurant.Capture();
+                if (restaurant.Roster != null)
+                {
+                    d.Restaurant.Staff.AddRange(restaurant.Roster.Staff);
+                    d.Restaurant.Candidates.AddRange(restaurant.Roster.Candidates);
+                    d.Restaurant.NextEmployeeId = restaurant.Roster.NextId;
+                }
+                if (restaurant.Ledger != null)
+                {
+                    d.Restaurant.Today = restaurant.Ledger.Today;
+                    d.Restaurant.PastDays.AddRange(restaurant.Ledger.PastDays);
+                }
+            }
             return d;
         }
 
@@ -194,6 +210,14 @@ namespace BusinessEmpire.SaveSystem
                 foreach (var s in d.Spills) cleanliness.SpawnAt(s.ToVector3());
             }
             ApplyLocation(d);
+            var restaurant = FindAnyObjectByType<BusinessEmpire.Restaurants.RestaurantBusiness>();
+            if (restaurant != null)
+            {
+                var r = d.Restaurant; // null in saves from before M9: restaurant still for sale
+                restaurant.Restore(r);
+                if (restaurant.Roster != null) restaurant.Roster.Restore(r?.Staff, r?.Candidates, r != null ? r.NextEmployeeId : 1000);
+                if (restaurant.Ledger != null) restaurant.Ledger.Restore(r?.Today, r?.PastDays, d.Day);
+            }
         }
 
         void CaptureLocation(SaveData d)

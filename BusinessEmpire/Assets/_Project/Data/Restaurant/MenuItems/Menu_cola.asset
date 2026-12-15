@@ -1,0 +1,22 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6103f7ecb01a5744d9727bede509cf5a, type: 3}
+  m_Name: Menu_cola
+  m_EditorClassIdentifier: Assembly-CSharp::BusinessEmpire.Restaurants.MenuItemDefinition
+  itemId: cola
+  displayName: Cola
+  course: 2
+  priceCents: 199
+  cookSeconds: 2
+  recipe:
+  - Ingredient: {fileID: 11400000, guid: ab0ef0d7a2e845842ac75550dbf99aa7, type: 2}
+    Units: 1

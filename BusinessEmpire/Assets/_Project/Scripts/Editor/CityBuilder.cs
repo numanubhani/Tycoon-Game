@@ -55,7 +55,7 @@ namespace BusinessEmpire.EditorTools
         // minX, minZ, maxX, maxZ, height
         static readonly float[][] Buildings =
         {
-            new[] { -50f, -6f, -20f, 18f, 9f },  new[] { -108f, -6f, -72f, 14f, 14f }, new[] { -158f, -6f, -116f, 20f, 7f },
+            new[] { -50f, -6f, -20f, 18f, 9f },  /* x -108..-72: Tycoon Burger restaurant lot (M9) */ new[] { -158f, -6f, -116f, 20f, 7f },
             new[] { 29f, -6f, 58f, 16f, 11f },   new[] { -50f, 26f, -20f, 46f, 6f },   new[] { 29f, 22f, 58f, 40f, 8f },
             new[] { -108f, 22f, -72f, 46f, 10f },
             new[] { -50f, -60f, -20f, -30f, 12f }, new[] { -16f, -60f, 10f, -30f, 8f }, new[] { 14f, -60f, 58f, -30f, 16f },
@@ -121,6 +121,7 @@ namespace BusinessEmpire.EditorTools
             foreach (var b in Buildings) buildingRects.Add(new Vector4(b[0], b[1], b[2], b[3]));
             buildingRects.Add(new Vector4(-136.2f, -46.2f, -114.8f, -33.8f)); // home
             buildingRects.Add(new Vector4(-7.7f, -0.2f, 7.7f, 19.2f));        // store
+            buildingRects.Add(new Vector4(-98.2f, -4.2f, -81.8f, 12.2f));     // restaurant (M9), 90 m west of the store
             WriteVectors(mso.FindProperty("buildings"), buildingRects);
             mso.ApplyModifiedPropertiesWithoutUndo();
 
@@ -216,10 +217,10 @@ namespace BusinessEmpire.EditorTools
             WallAlongZ(p, "Wall_Garage", -122.1f, -121.9f, -46f, -34f, h, (-38.6f, -37.4f, 2.1f));
 
             // Inner walls
-            WallAlongX(p, "Wall_Middle", -40.1f, -39.9f, -136f, -122.1f, h, (-133.6f, -132.4f, 2.1f), (-127.6f, -126.4f, 2.1f));
-            WallAlongZ(p, "Wall_LivingOffice", -129.1f, -128.9f, -39.9f, -34f, h, (-37.6f, -36.4f, 2.1f));
+            WallAlongX(p, "Wall_Middle", -40.1f, -39.9f, -136f, -122.1f, h, (-131.6f, -130.2f, 2.1f), (-127.7f, -126.3f, 2.1f)); // bedroom door kept clear of the sofa
+            WallAlongZ(p, "Wall_LivingOffice", -129.1f, -128.9f, -39.9f, -34f, h, (-37.7f, -36.3f, 2.1f));
             WallAlongZ(p, "Wall_BedKitchen", -129.1f, -128.9f, -46f, -40.1f, h);
-            WallAlongZ(p, "Wall_Bathroom", -125.1f, -124.9f, -46f, -40.1f, h, (-43.6f, -42.4f, 2.1f));
+            WallAlongZ(p, "Wall_Bathroom", -125.1f, -124.9f, -46f, -40.1f, h, (-43.7f, -42.3f, 2.1f));
 
             // Bedroom: the bed is where each day ends
             var bed = Block(p, "Bed", new Vector3(-134.3f, 0.25f, -43.6f), new Vector3(1.6f, 0.5f, 2.2f), blue);
@@ -254,7 +255,7 @@ namespace BusinessEmpire.EditorTools
             var tp = point.AddComponent<TravelPoint>();
             var arrive = Point(point.transform, "ArriveSpot", new Vector3(-131f, 0f, -31.5f), 180f);
             var car = Point(point.transform, "CarSpot", new Vector3(-118.5f, 0f, -40.5f), 0f);
-            var wake = Point(point.transform, "WakeSpot", new Vector3(-132.6f, 0f, -43.6f), 270f);
+            var wake = Point(point.transform, "WakeSpot", new Vector3(-132.4f, 0f, -43.6f), 270f);
             SetSerializedEnum(tp, "destination", (int)TravelDestination.Home);
             SetSerialized(tp, "displayName", "Home");
             SetSerialized(tp, "arriveSpot", arrive);

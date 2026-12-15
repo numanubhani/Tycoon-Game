@@ -115,6 +115,38 @@ namespace BusinessEmpire.Economy
             Changed?.Invoke();
         }
 
+        // ---------------- other businesses (M9) ----------------
+        // The account is the owner's wallet. Money for other businesses (the restaurant) moves
+        // through it without touching the grocery store's daily report.
+
+        /// <summary>Money earned by another business you own (e.g. restaurant sales).</summary>
+        public void AddFromOtherBusiness(long amountCents, string description)
+        {
+            if (amountCents <= 0) return;
+            transactions.Add(Transaction.IncomeOf(amountCents, description, Day, Time.time));
+            BalanceCents += amountCents;
+            Changed?.Invoke();
+        }
+
+        /// <summary>Money spent by another business you own, or on property. Not in the grocery report.</summary>
+        public bool PayForOtherBusiness(long amountCents, string description, bool allowOverdraft = false, bool property = false)
+        {
+            if (amountCents <= 0) return true;
+            if (!allowOverdraft && BalanceCents < amountCents) return false;
+            transactions.Add(Transaction.ExpenseOf(amountCents, property ? ExpenseCategory.Property : ExpenseCategory.OtherBusiness, description, Day, Time.time));
+            BalanceCents -= amountCents;
+            Changed?.Invoke();
+            return true;
+        }
+
+        /// <summary>The grocery store supplied stock to your restaurant (internal sale at cost + markup).</summary>
+        public void RecordSupplyToRestaurant(long chargedCents, long costCents)
+        {
+            Today.SuppliedToRestaurantCents += chargedCents;
+            Today.SuppliedCostCents += costCents;
+            Changed?.Invoke();
+        }
+
         /// <summary>A shoplifter left with goods: their cost counts as a loss in today's report (no cash moves).</summary>
         public void RecordTheft(long costCents)
         {

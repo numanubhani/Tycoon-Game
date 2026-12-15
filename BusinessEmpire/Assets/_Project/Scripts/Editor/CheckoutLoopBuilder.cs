@@ -238,7 +238,7 @@ namespace BusinessEmpire.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static void BakeNavMesh()
+        internal static void BakeNavMesh()
         {
             ConfigureHumanoidAgent();
             var surface = Object.FindAnyObjectByType<NavMeshSurface>();

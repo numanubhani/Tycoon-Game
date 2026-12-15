@@ -48,6 +48,9 @@ namespace BusinessEmpire.SaveSystem
         public SerializableVector3 CarPosition;
         public float CarYaw;
         public List<int> VisitedPlaces = new List<int>();
+
+        // Restaurant (M9)
+        public BusinessEmpire.Restaurants.RestaurantSave Restaurant;
     }
 
     [Serializable] public class ShelfEntry { public string ProductId; public int Units; }

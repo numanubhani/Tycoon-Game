@@ -120,8 +120,8 @@ MonoBehaviour:
   phoneButton: {fileID: 4065482765059649923}
   roundedSprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
   knobSprite: {fileID: 10913, guid: 0000000000000000f000000000000000, type: 0}
-  phoneSize: {x: 1100, y: 860}
-  computerSize: {x: 1500, y: 940}
+  phoneBodySize: {x: 1500, y: 880}
+  monitorBodySize: {x: 1780, y: 1010}
 --- !u!1 &1348675420944211156
 GameObject:
   m_ObjectHideFlags: 0
