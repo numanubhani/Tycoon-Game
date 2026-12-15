@@ -33,7 +33,7 @@ namespace BusinessEmpire.Inventory
             foreach (var p in catalog.Products)
             {
                 if (p == null) continue;
-                shelfStock[p] = Mathf.RoundToInt(p.ShelfCapacity * startShelfFill);
+                shelfStock[p] = Mathf.RoundToInt(CapacityOf(p) * startShelfFill);
                 sellPrices[p] = p.PriceCents;
             }
         }
@@ -57,7 +57,18 @@ namespace BusinessEmpire.Inventory
         }
 
         /// <summary>Space left on the shelf for this product.</summary>
-        public int ShelfSpace(ProductDefinition product) => product.ShelfCapacity - GetShelfStock(product);
+        public int ShelfSpace(ProductDefinition product) => CapacityOf(product) - GetShelfStock(product);
+
+        BusinessEmpire.Upgrades.UpgradeManager upgrades;
+        bool upgradesLooked;
+
+        /// <summary>Shelf capacity of a product, including the "Bigger shelves" upgrade.</summary>
+        public int CapacityOf(ProductDefinition product)
+        {
+            if (!upgradesLooked) { upgrades = BusinessEmpire.Upgrades.UpgradeManager.Find(); upgradesLooked = true; }
+            float mult = upgrades != null ? upgrades.ShelfMultiplier : 1f;
+            return Mathf.RoundToInt(product.ShelfCapacity * mult);
+        }
 
         /// <summary>Puts up to `units` on the shelf. Returns how many were actually placed.</summary>
         public int Restock(ProductDefinition product, int units)
@@ -78,7 +89,7 @@ namespace BusinessEmpire.Inventory
             {
                 if (p == null || p.Category != category) continue;
                 stock += GetShelfStock(p);
-                capacity += p.ShelfCapacity;
+                capacity += CapacityOf(p);
             }
             return capacity > 0 ? (float)stock / capacity : 0f;
         }
@@ -111,7 +122,7 @@ namespace BusinessEmpire.Inventory
                 {
                     if (p == null) continue;
                     stock += GetShelfStock(p);
-                    capacity += p.ShelfCapacity;
+                    capacity += CapacityOf(p);
                 }
                 return capacity > 0 ? (float)stock / capacity : 0f;
             }
@@ -121,7 +132,7 @@ namespace BusinessEmpire.Inventory
         public void SetShelfStock(ProductDefinition product, int units)
         {
             if (product == null) return;
-            shelfStock[product] = Mathf.Clamp(units, 0, product.ShelfCapacity);
+            shelfStock[product] = Mathf.Clamp(units, 0, CapacityOf(product));
             Changed?.Invoke();
         }
 

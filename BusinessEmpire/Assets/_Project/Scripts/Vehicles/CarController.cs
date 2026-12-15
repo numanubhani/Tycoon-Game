@@ -54,6 +54,9 @@ namespace BusinessEmpire.Vehicles
         public float PedalGas { get; set; }
         public float PedalBrake { get; set; }
 
+        /// <summary>Steering from the on-screen wheel (-1..1); null = use the joystick / keyboard.</summary>
+        public float? SteerOverride { get; set; }
+
         public override string Prompt => "Drive";
 
         Rigidbody rb;
@@ -125,6 +128,7 @@ namespace BusinessEmpire.Vehicles
 
             Speed = 0f;
             PedalGas = PedalBrake = 0f;
+            SteerOverride = null;
             var who = driver;
             who.transform.SetParent(driverParent, true);
             who.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, rotation.eulerAngles.y, 0f));
@@ -182,7 +186,7 @@ namespace BusinessEmpire.Vehicles
             float dt = Time.fixedDeltaTime;
 
             Vector2 move = input != null ? input.Move : Vector2.zero;
-            float steer = Mathf.Clamp(move.x, -1f, 1f);
+            float steer = Mathf.Clamp(SteerOverride ?? move.x, -1f, 1f);
             float throttle = Mathf.Clamp(move.y + PedalGas - PedalBrake, -1f, 1f);
             UpdateSpeed(throttle, dt);
 

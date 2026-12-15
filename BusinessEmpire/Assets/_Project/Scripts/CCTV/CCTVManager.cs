@@ -60,6 +60,12 @@ namespace BusinessEmpire.CCTV
             timer = 0f; // first picture right away
         }
 
+        public void Watch(SecurityCamera camera)
+        {
+            int index = cameras.IndexOf(camera);
+            if (index >= 0) Watch(index);
+        }
+
         public void StopWatching()
         {
             if (watched != null && watched.FeedCamera != null) watched.FeedCamera.enabled = false;

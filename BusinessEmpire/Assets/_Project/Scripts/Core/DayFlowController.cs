@@ -90,6 +90,8 @@ namespace BusinessEmpire.Core
                 roster.RefreshCandidates();
             }
             if (missions != null) missions.Clear();
+            var upgradeManager = BusinessEmpire.Upgrades.UpgradeManager.Find();
+            if (upgradeManager != null) upgradeManager.Restore(null);
             var restaurant = FindAnyObjectByType<BusinessEmpire.Restaurants.RestaurantBusiness>();
             if (restaurant != null)
             {

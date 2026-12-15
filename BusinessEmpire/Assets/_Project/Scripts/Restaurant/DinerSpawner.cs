@@ -37,6 +37,8 @@ namespace BusinessEmpire.Restaurants
             timer -= Time.deltaTime;
             if (timer > 0f) return;
             timer = Random.Range(spawnIntervalSeconds.x, spawnIntervalSeconds.y) / Mathf.Max(0.1f, clock != null ? clock.TrafficMultiplier : 1f);
+            var upgrades = BusinessEmpire.Upgrades.UpgradeManager.Find();
+            if (upgrades != null) timer /= upgrades.RestaurantTrafficMultiplier; // Food ads
             if (active.Count < maxDiners) Spawn();
         }
 

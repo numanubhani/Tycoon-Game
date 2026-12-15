@@ -60,7 +60,7 @@ namespace BusinessEmpire.Employees
                 foreach (var d in supplier.Pending) if (d.Product == p) onTheWay += d.Cases * p.UnitsPerCase;
                 int total = inventory.GetShelfStock(p) + inventory.GetBackroomStock(p) + onTheWay;
                 // Reorder point (balanced v0.3 for busier days): less than one full shelf left in the whole store
-                if (total >= p.ShelfCapacity) continue;
+                if (total >= inventory.CapacityOf(p)) continue;
                 if (account.BalanceCents - p.CaseCostCents < cashReserveCents)
                 {
                     Roster.AddNote($"Manager {Record.Name}: low on {p.DisplayName} but keeping the cash reserve.");

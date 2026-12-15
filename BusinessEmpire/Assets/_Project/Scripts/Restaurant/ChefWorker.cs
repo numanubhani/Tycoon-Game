@@ -43,7 +43,8 @@ namespace BusinessEmpire.Restaurants
                     {
                         float seconds = 0f;
                         foreach (var i in order.Items) seconds += i.CookSeconds;
-                        timer = seconds / Record.SpeedFactor;
+                        var upgrades = BusinessEmpire.Upgrades.UpgradeManager.Find();
+                        timer = seconds / (Record.SpeedFactor * (upgrades != null ? upgrades.KitchenSpeedMultiplier : 1f));
                         step = Step.Cooking;
                     }
                     break;

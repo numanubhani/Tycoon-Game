@@ -1,7 +1,9 @@
 using System.Text;
 using BusinessEmpire.Core;
 using BusinessEmpire.Economy;
+using BusinessEmpire.Inventory;
 using BusinessEmpire.Missions;
+using BusinessEmpire.Suppliers;
 using BusinessEmpire.World;
 using UnityEngine;
 using UnityEngine.UI;
@@ -39,6 +41,16 @@ namespace BusinessEmpire.UI
         TravelService travel;
         Button driveHomeButton;
         bool confirmNewGame;
+        StoreInventory inventory;
+        SupplierOrderService supplier;
+
+        // Compact, foldable mission panel + start-of-game shortcuts (keep the main screen clear)
+        public const string MissionsCollapsedKey = "HUD.MissionsCollapsed";
+        RectTransform missionPanel;
+        Text collapseArrow;
+        bool collapsed;
+        Button skipUnloadButton, fastStockButton;
+        const float PanelWidth = 520f, PanelHeight = 220f, CollapsedHeight = 52f;
         bool hasSave;
         float refreshTimer;
 
@@ -49,6 +61,9 @@ namespace BusinessEmpire.UI
             missions = FindAnyObjectByType<MissionManager>();
             flow = FindAnyObjectByType<DayFlowController>();
             travel = FindAnyObjectByType<TravelService>();
+            inventory = FindAnyObjectByType<StoreInventory>();
+            supplier = FindAnyObjectByType<SupplierOrderService>();
+            SetupMissionPanel();
 
             openButton.onClick.AddListener(() => clock?.OpenStore());
             sleepButton.onClick.AddListener(() => flow?.SleepAtHome());
@@ -65,6 +80,117 @@ namespace BusinessEmpire.UI
             refreshTimer = 0.25f;
             RefreshClock();
             RefreshMissions();
+            RefreshShortcuts();
+        }
+
+        // ---------------- compact mission panel ----------------
+
+        void SetupMissionPanel()
+        {
+            missionPanel = missionTitle.transform.parent as RectTransform;
+            if (missionPanel == null) return;
+            missionPanel.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+            var titleRt = missionTitle.rectTransform;
+            titleRt.anchoredPosition = new Vector2(14f, -8f);
+            titleRt.sizeDelta = new Vector2(PanelWidth - 70f, 38f);
+            missionTitle.fontSize = 24;
+            missionTitle.resizeTextForBestFit = false;
+            missionTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var bodyRt = missionBody.rectTransform;
+            bodyRt.anchoredPosition = new Vector2(14f, -48f);
+            bodyRt.sizeDelta = new Vector2(PanelWidth - 28f, PanelHeight - 56f);
+            missionBody.fontSize = 21;
+            missionBody.verticalOverflow = VerticalWrapMode.Truncate;
+
+            // the whole title bar folds / unfolds the panel
+            var bar = new GameObject("CollapseToggle", typeof(RectTransform), typeof(Image), typeof(Button));
+            bar.transform.SetParent(missionPanel, false);
+            var br = (RectTransform)bar.transform;
+            br.anchorMin = new Vector2(0f, 1f);
+            br.anchorMax = new Vector2(1f, 1f);
+            br.pivot = new Vector2(0.5f, 1f);
+            br.anchoredPosition = Vector2.zero;
+            br.sizeDelta = new Vector2(0f, CollapsedHeight);
+            bar.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f); // invisible, just catches taps
+            bar.GetComponent<Button>().onClick.AddListener(() => SetCollapsed(!collapsed));
+            collapseArrow = NewText(br, "Arrow", "", 24, TextAnchor.MiddleRight);
+            var ar = collapseArrow.rectTransform;
+            ar.anchorMin = Vector2.zero;
+            ar.anchorMax = Vector2.one;
+            ar.offsetMin = Vector2.zero;
+            ar.offsetMax = new Vector2(-14f, 0f);
+
+            skipUnloadButton = ShortcutButton("SkipUnloadButton", "Skip unloading", () =>
+            {
+                int n = StoreShortcuts.UnloadTruckToStorage(supplier);
+                if (n > 0) Debug.Log($"[Shortcuts] Moved {n} cases from the truck to storage.");
+            });
+            fastStockButton = ShortcutButton("FastStockButton", "Fast stock", () =>
+            {
+                int n = StoreShortcuts.StockAllShelves(inventory);
+                if (n > 0) Debug.Log($"[Shortcuts] Put {n} items on the shelves.");
+            });
+            SetCollapsed(PlayerPrefs.GetInt(MissionsCollapsedKey, 0) == 1);
+        }
+
+        void SetCollapsed(bool value)
+        {
+            collapsed = value;
+            PlayerPrefs.SetInt(MissionsCollapsedKey, value ? 1 : 0);
+            if (missionPanel == null) return;
+            missionPanel.sizeDelta = new Vector2(PanelWidth, value ? CollapsedHeight : PanelHeight);
+            missionBody.gameObject.SetActive(!value);
+            collapseArrow.text = value ? "\u25BC" : "\u25B2";
+            float y = missionPanel.anchoredPosition.y - missionPanel.sizeDelta.y - 10f;
+            foreach (var b in new[] { skipUnloadButton, fastStockButton })
+                if (b != null) ((RectTransform)b.transform).anchoredPosition = new Vector2(missionPanel.anchoredPosition.x, y);
+        }
+
+        Button ShortcutButton(string name, string label, System.Action onClick)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.sizeDelta = new Vector2(260f, 64f);
+            var img = go.GetComponent<Image>();
+            img.sprite = openButton.image != null ? openButton.image.sprite : null;
+            img.type = Image.Type.Sliced;
+            img.color = new Color(0.95f, 0.6f, 0.15f, 0.95f);
+            go.GetComponent<Button>().onClick.AddListener(() => onClick());
+            var t = NewText(rt, "Label", label + "  >>", 24, TextAnchor.MiddleCenter);
+            t.fontStyle = FontStyle.Bold;
+            var tr = t.rectTransform;
+            tr.anchorMin = Vector2.zero;
+            tr.anchorMax = Vector2.one;
+            tr.offsetMin = tr.offsetMax = Vector2.zero;
+            go.SetActive(false);
+            return go.GetComponent<Button>();
+        }
+
+        Text NewText(RectTransform parent, string name, string text, int size, TextAnchor anchor)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var t = go.GetComponent<Text>();
+            t.font = missionTitle.font;
+            t.fontSize = size;
+            t.alignment = anchor;
+            t.color = Color.white;
+            t.text = text;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        /// <summary>Shortcut buttons only show during the first-day steps they belong to.</summary>
+        void RefreshShortcuts()
+        {
+            if (skipUnloadButton == null) return;
+            bool menus = summaryPanel.activeSelf || startMenu.activeSelf;
+            bool guiding = guide != null && !guide.IsDone && !menus;
+            skipUnloadButton.gameObject.SetActive(guiding && guide.Step == GuideStep.UnloadTruck && StoreShortcuts.AnyBoxOnTruck());
+            fastStockButton.gameObject.SetActive(guiding && guide.Step == GuideStep.StockShelves && StoreShortcuts.AnyBoxInStorageFor(inventory));
         }
 
         void RefreshClock()

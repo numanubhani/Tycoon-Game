@@ -101,7 +101,7 @@ namespace BusinessEmpire.Restaurants
                 return false;
             }
             Owned = true;
-            foreach (var i in new List<IngredientDefinition>(pantry.Keys)) pantry[i] = Mathf.RoundToInt(i.Capacity * starterPantryFill);
+            foreach (var i in new List<IngredientDefinition>(pantry.Keys)) pantry[i] = Mathf.RoundToInt(CapacityOf(i) * starterPantryFill);
             if (Roster != null) Roster.RefreshCandidates();
             ApplyOwnedVisuals();
             message = $"You bought {displayName}! Starter kitchen supplies are included. Hire a chef and a waiter to open.";
@@ -135,6 +135,16 @@ namespace BusinessEmpire.Restaurants
         }
 
         // ---------------- pantry ----------------
+
+        BusinessEmpire.Upgrades.UpgradeManager upgrades;
+        bool upgradesLooked;
+
+        /// <summary>Pantry space for an ingredient, including the "Bigger pantry" upgrade.</summary>
+        public int CapacityOf(IngredientDefinition i)
+        {
+            if (!upgradesLooked) { upgrades = BusinessEmpire.Upgrades.UpgradeManager.Find(); upgradesLooked = true; }
+            return Mathf.RoundToInt(i.Capacity * (upgrades != null ? upgrades.PantryMultiplier : 1f));
+        }
 
         public int Units(IngredientDefinition i) => pantry.TryGetValue(i, out int u) ? u : 0;
 
@@ -176,7 +186,7 @@ namespace BusinessEmpire.Restaurants
         {
             message = string.Empty;
             if (!Owned) { message = "Buy the restaurant first."; return false; }
-            int space = i.Capacity - Units(i) - UnitsOnTheWay(i);
+            int space = CapacityOf(i) - Units(i) - UnitsOnTheWay(i);
             packs = Mathf.Min(packs, space / Mathf.Max(1, i.PackUnits));
             if (packs <= 0) { message = $"No room for more {i.DisplayName}."; return false; }
             int units = packs * i.PackUnits;
@@ -205,8 +215,8 @@ namespace BusinessEmpire.Restaurants
             {
                 if (i == null) continue;
                 int have = Units(i) + UnitsOnTheWay(i);
-                if (have >= i.Capacity * below) continue;
-                int packs = (i.Capacity - have) / Mathf.Max(1, i.PackUnits);
+                if (have >= CapacityOf(i) * below) continue;
+                int packs = (CapacityOf(i) - have) / Mathf.Max(1, i.PackUnits);
                 if (packs > 0 && OrderSupplies(i, packs, out _)) placed++;
             }
             return placed;
@@ -220,8 +230,8 @@ namespace BusinessEmpire.Restaurants
             {
                 if (i == null) continue;
                 int have = Units(i) + UnitsOnTheWay(i);
-                if (have >= i.Capacity * below) continue;
-                int packs = (i.Capacity - have) / Mathf.Max(1, i.PackUnits);
+                if (have >= CapacityOf(i) * below) continue;
+                int packs = (CapacityOf(i) - have) / Mathf.Max(1, i.PackUnits);
                 total += Mathf.RoundToInt(i.PackCostCents * packs * (1f + supplyMarkup));
             }
             return total;
@@ -249,7 +259,7 @@ namespace BusinessEmpire.Restaurants
                 var p = pending[i];
                 p.SecondsLeft -= Time.deltaTime;
                 if (p.SecondsLeft > 0f) continue;
-                pantry[p.Ingredient] = Mathf.Min(p.Ingredient.Capacity, Units(p.Ingredient) + p.Units);
+                pantry[p.Ingredient] = Mathf.Min(CapacityOf(p.Ingredient), Units(p.Ingredient) + p.Units);
                 pending.RemoveAt(i);
                 if (alerts != null) alerts.Post(AlertKind.TruckArrived, $"Restaurant: {p.Units} {p.Ingredient.DisplayName} delivered from your grocery store.", "rest-delivery", 20f);
                 Changed?.Invoke();

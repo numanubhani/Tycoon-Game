@@ -51,6 +51,9 @@ namespace BusinessEmpire.SaveSystem
 
         // Restaurant (M9)
         public BusinessEmpire.Restaurants.RestaurantSave Restaurant;
+
+        // Upgrades
+        public List<BusinessEmpire.Upgrades.UpgradeManager.SavedLevel> Upgrades = new List<BusinessEmpire.Upgrades.UpgradeManager.SavedLevel>();
     }
 
     [Serializable] public class ShelfEntry { public string ProductId; public int Units; }

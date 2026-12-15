@@ -104,7 +104,7 @@ namespace BusinessEmpire.Employees
             {
                 if (candidate.IsHeld || candidate.OnTruck || candidate.ReservedBy != null || candidate.Product == null || candidate.Units <= 0) continue;
                 var p = candidate.Product;
-                float fill = (float)inventory.GetShelfStock(p) / Mathf.Max(1, p.ShelfCapacity);
+                float fill = (float)inventory.GetShelfStock(p) / Mathf.Max(1, inventory.CapacityOf(p));
                 if (fill < bestFill) { bestFill = fill; bestBox = candidate; }
             }
             if (bestBox == null) return false;

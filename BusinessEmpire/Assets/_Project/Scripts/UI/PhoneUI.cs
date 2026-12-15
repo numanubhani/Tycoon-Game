@@ -11,6 +11,7 @@ using BusinessEmpire.Missions;
 using BusinessEmpire.Player;
 using BusinessEmpire.Restaurants;
 using BusinessEmpire.Suppliers;
+using BusinessEmpire.Vehicles;
 using BusinessEmpire.World;
 using UnityEngine;
 using UnityEngine.UI;
@@ -67,7 +68,7 @@ namespace BusinessEmpire.UI
         PlayerInputReader input;
         AlertCenter alertCenter;
         CCTVManager cctv;
-        int cctvIndex;
+        int cctvBusiness;
 
         // phone button badge + pop-up
         Text phoneButtonLabel;
@@ -857,7 +858,7 @@ namespace BusinessEmpire.UI
                 var card = Item(p.DisplayName,
                     () => Money.Format(inventory.GetSellPrice(p)),
                     () => inventory.GetSellPrice(p) > p.PriceCents ? Warn : inventory.GetSellPrice(p) < p.PriceCents ? Good : Color.white,
-                    () => $"Shelf {inventory.GetShelfStock(p)}/{p.ShelfCapacity}  ·  Storage {inventory.GetBackroomStock(p)}  ·  cost {Money.Format(p.CostCents)}" +
+                    () => $"Shelf {inventory.GetShelfStock(p)}/{inventory.CapacityOf(p)}  ·  Storage {inventory.GetBackroomStock(p)}  ·  cost {Money.Format(p.CostCents)}" +
                           (inventory.GetShelfStock(p) == 0 ? "  ·  <color=#FF8080>shelf empty</color>" : string.Empty));
                 var a = Actions(card);
                 Btn(a, "- 10c", () => inventory.SetSellPrice(p, inventory.GetSellPrice(p) - 10), ButtonGrey);
@@ -1133,8 +1134,8 @@ namespace BusinessEmpire.UI
             var rt = bg.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(250f, -78f);   // right of the upright phone
-            rt.sizeDelta = new Vector2(1000f, 74f);
+            rt.anchoredPosition = new Vector2(0f, -86f);     // top centre, below the money bar
+            rt.sizeDelta = new Vector2(760f, 56f);
             bg.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 toast.SetActive(false);
@@ -1146,23 +1147,30 @@ namespace BusinessEmpire.UI
             br.anchorMin = new Vector2(0f, 0f);
             br.anchorMax = new Vector2(0f, 1f);
             br.pivot = new Vector2(0f, 0.5f);
-            br.offsetMin = new Vector2(10f, 12f);
-            br.offsetMax = new Vector2(20f, -12f);
-            toastText = MakeText(rt, "Text", "", 28, Color.white, TextAnchor.MiddleLeft);
-            Stretch(toastText.rectTransform, new Vector2(36f, 4f), new Vector2(-20f, -4f));
+            br.offsetMin = new Vector2(10f, 10f);
+            br.offsetMax = new Vector2(18f, -10f);
+            toastText = MakeText(rt, "Text", "", 22, Color.white, TextAnchor.MiddleLeft);
+            toastText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            toastText.verticalOverflow = VerticalWrapMode.Truncate;
+            Stretch(toastText.rectTransform, new Vector2(30f, 2f), new Vector2(-16f, -2f));
             toast.SetActive(false);
         }
 
         void ShowToast(Alert alert)
         {
             if (toast == null || alert == null) return;
-            if (IsOpen && screen == PhoneScreen.Alerts) return;
-            toastText.text = alert.Message + "  <color=#9AA6B8>(tap to open)</color>";
+            if (IsOpen) return;                         // the phone already shows the Alerts badge
+            if (!ShowsPopup(alert.Kind)) return;        // everything else only goes to the badge + Alerts app
+            toastText.text = alert.Message;
             toastBar.color = AlertColor(alert.Kind);
-            toastTimer = alert.IsUrgent ? 6f : 4f;
+            toastTimer = alert.IsUrgent ? 5f : 3f;
             toast.SetActive(true);
             toast.transform.SetAsLastSibling();
         }
+
+        /// <summary>Only important things pop up on the main screen; the rest wait quietly in the Alerts app.</summary>
+        static bool ShowsPopup(AlertKind kind) =>
+            kind == AlertKind.Suspicious || kind == AlertKind.Theft || kind == AlertKind.ThiefCaught || kind == AlertKind.TruckArrived;
 
         void UpdateBadgeAndToast()
         {
@@ -1180,12 +1188,36 @@ namespace BusinessEmpire.UI
 
         // ---------------- CCTV ----------------
 
+        static bool IsRestaurantCamera(SecurityCamera c) =>
+            c != null && c.GetComponentInParent<BusinessEmpire.Restaurants.RestaurantBusiness>(true) != null;
+
+        /// <summary>Cameras of the chosen business (0 = grocery store, 1 = restaurant).</summary>
+        List<SecurityCamera> CamerasOf(int business)
+        {
+            var list = new List<SecurityCamera>();
+            foreach (var c in cctv.Cameras)
+                if (IsRestaurantCamera(c) == (business == 1)) list.Add(c);
+            return list;
+        }
+
         void BuildCCTV()
         {
             if (cctv == null || cctv.Cameras.Count == 0) { Note("No cameras installed."); return; }
-            if (!cctv.IsWatching) cctv.Watch(cctvIndex);
-            cctvIndex = cctv.WatchedIndex;
+            bool ownsRestaurant = restaurant != null && restaurant.Owned;
+            if (!ownsRestaurant) cctvBusiness = 0;
+
+            // 1) pick the business
+            SectionTitle("Business");
+            var pick = HStack(content, 10f, 56f);
+            Btn(pick, "Grocery Store", () => { cctvBusiness = 0; cctv.StopWatching(); Rebuild(); }, cctvBusiness == 0 ? Accent : ButtonGrey);
+            if (ownsRestaurant)
+                Btn(pick, restaurant.DisplayName, () => { cctvBusiness = 1; cctv.StopWatching(); Rebuild(); }, cctvBusiness == 1 ? Accent : ButtonGrey);
+
+            var cams = CamerasOf(cctvBusiness);
+            if (cams.Count == 0) { Note("No cameras installed here."); return; }
+            if (!cctv.IsWatching || !cams.Contains(cctv.Watched)) cctv.Watch(cams[0]);
             var cam = cctv.Watched;
+            int camNumber = cams.IndexOf(cam);
 
             var card = VStack(content, "FeedCard", 8, 6, Color.black);
             var feedBox = new GameObject("Picture", typeof(RectTransform), typeof(RawImage), typeof(LayoutElement));
@@ -1195,7 +1227,7 @@ namespace BusinessEmpire.UI
             var raw = feedBox.GetComponent<RawImage>();
             raw.texture = cctv.Feed;
             raw.raycastTarget = false;
-            var label = MakeText(feedBox.transform, "Label", $"CAM {cctvIndex + 1}  ·  {cam.DisplayName}", FS(22), Color.white, TextAnchor.UpperLeft);
+            var label = MakeText(feedBox.transform, "Label", $"CAM {camNumber + 1}  ·  {cam.DisplayName}", FS(22), Color.white, TextAnchor.UpperLeft);
             Stretch(label.rectTransform, new Vector2(12f, 8f), new Vector2(-12f, -8f));
             var rec = MakeText(feedBox.transform, "Rec", "", FS(20), new Color(1f, 0.35f, 0.35f), TextAnchor.LowerRight);
             Stretch(rec.rectTransform, new Vector2(12f, 8f), new Vector2(-12f, -8f));
@@ -1203,15 +1235,15 @@ namespace BusinessEmpire.UI
 
             Banner(() => SuspiciousText(), () => SuspiciousColor());
 
-            SectionTitle("Cameras");
-            for (int i = 0; i < cctv.Cameras.Count; i += 2)
+            SectionTitle("Camera locations");
+            for (int i = 0; i < cams.Count; i += 2)
             {
                 var row = HStack(content, 10f, 56f);
-                for (int j = i; j < Mathf.Min(i + 2, cctv.Cameras.Count); j++)
+                for (int j = i; j < Mathf.Min(i + 2, cams.Count); j++)
                 {
-                    int index = j;
-                    Btn(row, $"{j + 1}. {cctv.Cameras[j].DisplayName}", () => { cctvIndex = index; cctv.Watch(index); Rebuild(); },
-                        j == cctvIndex ? Accent : ButtonGrey);
+                    var target = cams[j];
+                    Btn(row, $"{j + 1}. {target.DisplayName}", () => { cctv.Watch(target); Rebuild(); },
+                        target == cam ? Accent : ButtonGrey);
                 }
             }
             Note("Only the camera you are watching records - it saves battery.");
@@ -1351,8 +1383,8 @@ namespace BusinessEmpire.UI
             {
                 if (ingredient == null) continue;
                 var i = ingredient;
-                var card = Item(i.DisplayName, () => $"{restaurant.Units(i)} / {i.Capacity}",
-                    () => restaurant.Units(i) == 0 ? Bad : restaurant.Units(i) < i.Capacity / 4 ? Warn : Color.white,
+                var card = Item(i.DisplayName, () => $"{restaurant.Units(i)} / {restaurant.CapacityOf(i)}",
+                    () => restaurant.Units(i) == 0 ? Bad : restaurant.Units(i) < restaurant.CapacityOf(i) / 4 ? Warn : Color.white,
                     () =>
                     {
                         int way = restaurant.UnitsOnTheWay(i);
@@ -1464,6 +1496,14 @@ namespace BusinessEmpire.UI
                 PlayerPrefs.Save();
             }, v => $"{v:0.0}x");
 
+            SectionTitle("Car steering");
+            var steer = Card();
+            var steerRow = HStack(steer, 10f, 56f);
+            bool wheel = DrivingHUD.UseWheel;
+            Btn(steerRow, "Joystick", () => { SetSteering(false); Rebuild(); }, !wheel ? Accent : ButtonGrey);
+            Btn(steerRow, "Steering wheel", () => { SetSteering(true); Rebuild(); }, wheel ? Accent : ButtonGrey);
+            Label(steer, wheel ? "Turn the wheel with your thumb (bottom left) while driving." : "Steer with the left joystick while driving.", 21, SubText);
+
             SectionTitle("Display");
             var display = Card();
             var row = HStack(display, 10f, 56f);
@@ -1480,10 +1520,17 @@ namespace BusinessEmpire.UI
                 if (input != null) input.LookSensitivity = 1f;
                 PlayerPrefs.SetFloat(PlayerInputReader.LookSensitivityKey, 1f);
                 SetShowFps(true);
+                SetSteering(false);
                 feedback = "Settings reset.";
                 Rebuild();
             }, ButtonGrey);
             Note("Settings are kept on this device.");
+        }
+
+        static void SetSteering(bool wheel)
+        {
+            PlayerPrefs.SetInt(DrivingHUD.SteeringKey, wheel ? 1 : 0);
+            PlayerPrefs.Save();
         }
 
         void ApplySavedSettings() => SetShowFps(PlayerPrefs.GetInt(ShowFpsKey, 1) == 1);

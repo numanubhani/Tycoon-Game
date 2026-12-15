@@ -58,6 +58,8 @@ namespace BusinessEmpire.Customers
             // A messy store attracts fewer shoppers.
             var cleanliness = checkout != null ? checkout.GetComponentInParent<CleanlinessManager>() : null;
             if (cleanliness != null) timer *= cleanliness.SpawnIntervalMultiplier;
+            var upgrades = BusinessEmpire.Upgrades.UpgradeManager.Find();
+            if (upgrades != null) timer /= upgrades.StoreTrafficMultiplier; // Neighbourhood ads
             if (active.Count < maxCustomers) Spawn();
         }
 

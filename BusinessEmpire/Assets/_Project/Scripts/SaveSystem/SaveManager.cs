@@ -124,6 +124,8 @@ namespace BusinessEmpire.SaveSystem
             if (cleanliness != null)
                 foreach (var s in cleanliness.Spots) if (s != null) d.Spills.Add(new SerializableVector3(s.transform.position));
             CaptureLocation(d);
+            var upgradeManager = BusinessEmpire.Upgrades.UpgradeManager.Find();
+            if (upgradeManager != null) d.Upgrades = upgradeManager.Capture();
             var restaurant = FindAnyObjectByType<BusinessEmpire.Restaurants.RestaurantBusiness>();
             if (restaurant != null)
             {
@@ -210,6 +212,8 @@ namespace BusinessEmpire.SaveSystem
                 foreach (var s in d.Spills) cleanliness.SpawnAt(s.ToVector3());
             }
             ApplyLocation(d);
+            var upgradeManager = BusinessEmpire.Upgrades.UpgradeManager.Find();
+            if (upgradeManager != null) upgradeManager.Restore(d.Upgrades);
             var restaurant = FindAnyObjectByType<BusinessEmpire.Restaurants.RestaurantBusiness>();
             if (restaurant != null)
             {
