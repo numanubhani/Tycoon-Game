@@ -112,20 +112,27 @@ def body(coll, female):
         "neck0": ((0, 0, 1.33), (0.07, 0.068)),
         "neck1": ((0, 0, 1.41), (0.062, 0.062)),
     }
+    f = 0.92 if female else 1.0
     for s, side in ((1, "L"), (-1, "R")):
+        # arm: shoulder -> bicep -> elbow (narrower) -> upper forearm -> wrist
         J["sh" + side] = ((s * sh, 0, 1.285), (0.08, 0.08))
-        J["el" + side] = ((s * 0.47, 0, 1.285), (0.062 if female else 0.068, 0.062 if female else 0.068))
-        J["wr" + side] = ((s * 0.66, 0, 1.285), (0.05, 0.05))
-        J["ha" + side] = ((s * 0.745, -0.005, 1.285), (0.066, 0.04))
+        J["bi" + side] = ((s * (sh + 0.11), 0, 1.288), (0.074 * f, 0.07 * f))
+        J["el" + side] = ((s * 0.47, 0, 1.285), (0.05 * f, 0.053 * f))
+        J["fa" + side] = ((s * 0.53, 0, 1.285), (0.06 * f, 0.056 * f))
+        J["wr" + side] = ((s * 0.665, 0, 1.285), (0.04, 0.032))
+        # leg: hip -> thigh -> knee (narrower) -> calf (bulges back) -> ankle -> toe
         J["hp" + side] = ((s * hipx, 0, 0.80), (0.1, 0.1))
-        J["kn" + side] = ((s * (hipx + 0.01), 0, 0.45), (0.078, 0.078))
-        J["an" + side] = ((s * (hipx + 0.01), 0.01, 0.12), (0.06, 0.06))
+        J["th" + side] = ((s * (hipx + 0.004), 0, 0.64), (0.094, 0.094))
+        J["kn" + side] = ((s * (hipx + 0.01), -0.004, 0.45), (0.064, 0.068))
+        J["ca" + side] = ((s * (hipx + 0.01), 0.014, 0.33), (0.072, 0.078))
+        J["an" + side] = ((s * (hipx + 0.01), 0.01, 0.12), (0.052, 0.052))
         J["to" + side] = ((s * (hipx + 0.012), -0.14, 0.06), (0.07, 0.068))
     edges = [("pelvis", "waist"), ("waist", "chest"), ("chest", "neck0"), ("neck0", "neck1")]
     for side in "LR":
-        edges += [("chest", "sh" + side), ("sh" + side, "el" + side), ("el" + side, "wr" + side),
-                  ("wr" + side, "ha" + side), ("pelvis", "hp" + side), ("hp" + side, "kn" + side),
-                  ("kn" + side, "an" + side), ("an" + side, "to" + side)]
+        edges += [("chest", "sh" + side), ("sh" + side, "bi" + side), ("bi" + side, "el" + side),
+                  ("el" + side, "fa" + side), ("fa" + side, "wr" + side),
+                  ("pelvis", "hp" + side), ("hp" + side, "th" + side), ("th" + side, "kn" + side),
+                  ("kn" + side, "ca" + side), ("ca" + side, "an" + side), ("an" + side, "to" + side)]
     names = list(J.keys())
     me = bpy.data.meshes.new("Body")
     me.from_pydata([J[n][0] for n in names], [(names.index(a), names.index(b)) for a, b in edges], [])
@@ -142,7 +149,7 @@ def body(coll, female):
     # cut clean seams exactly on the clothing lines (otherwise the colour edges zig-zag)
     bm = bmesh.new(); bm.from_mesh(o.data)
     planes = [((0, 0, z), (0, 0, 1)) for z in (0.035, 0.15, 0.47, 0.81, 0.87, 1.33)]
-    for x in (0.46, 0.685, sh + 0.015):
+    for x in (0.46, 0.66, sh + 0.015):
         planes += [((x, 0, 0), (1, 0, 0)), ((-x, 0, 0), (1, 0, 0))]
     planes += [((0.035, 0, 0.95), (1, 0, -0.22)), ((-0.035, 0, 0.95), (1, 0, 0.22))]   # V-neck opening
     for co, no in planes:
@@ -162,7 +169,7 @@ def body(coll, female):
         elif c.z < 0.81 and ax < 0.3: cell = "thigh"
         elif c.z < 0.87 and ax < 0.28: cell = "belt"
         elif c.z >= 1.33 and ax < 0.1: cell = "skin"          # neck
-        elif ax >= 0.685: cell = "skin"                         # hands
+        elif ax >= 0.66: cell = "skin"                          # wrist
         elif ax >= 0.46: cell = "forearm"
         elif ax >= sh + 0.015 and c.z > 1.16: cell = "upperArm"
         elif c.y < -0.03 and c.z > 0.87 and ax < 0.035 + 0.22 * (c.z - 0.95): cell = "torsoFront"   # V-neck / open jacket
@@ -261,6 +268,51 @@ def chef_hat(coll):
     return p
 
 # ------------------------------------------------------------------ extras
+def capsule(name, coll, a, b, radius, cellname, segs=8, rings=6):
+    """Rounded finger segment from point a to point b."""
+    a, b = Vector(a), Vector(b)
+    d = b - a
+    o = ellipsoid(name, coll, (a + b) / 2, (radius, radius, d.length / 2 + radius * 0.6), cellname, segs, rings)
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = d.normalized().to_track_quat("Z", "Y")
+    return o
+
+def hands(coll):
+    """Palm + 4 two-segment fingers + thumb, palms down, fingers along the arm (T-pose)."""
+    out = []
+    for s in (1, -1):
+        cz = 1.285
+        out.append(ellipsoid("Palm", coll, (s * 0.712, 0.0, cz), (0.05, 0.05, 0.024), "skin", 14, 8))
+        # index .. pinky: front (-y) to back (+y); lengths of the two segments
+        for (y, l1, l2, r) in ((-0.032, 0.036, 0.03, 0.0125), (-0.011, 0.04, 0.033, 0.0128),
+                               (0.011, 0.037, 0.031, 0.0122), (0.031, 0.03, 0.025, 0.011)):
+            x0 = s * 0.752
+            x1 = x0 + s * l1
+            x2 = x1 + s * l2
+            out.append(capsule("Finger", coll, (x0, y, cz + 0.004), (x1, y, cz + 0.002), r, "skin"))
+            out.append(capsule("FingerTip", coll, (x1, y, cz + 0.002), (x2, y, cz - 0.004), r * 0.95, "skin"))
+        # thumb: from the palm's front edge, angled forward and slightly down
+        t0 = (s * 0.69, -0.045, cz - 0.005)
+        t1 = (s * 0.725, -0.075, cz - 0.012)
+        t2 = (s * 0.755, -0.092, cz - 0.016)
+        out.append(capsule("Thumb", coll, t0, t1, 0.0145, "skin"))
+        out.append(capsule("ThumbTip", coll, t1, t2, 0.0135, "skin"))
+    return out
+
+def joints(coll):
+    """Elbow points (back of the arm) and knee caps (front of the leg) for clearer joints."""
+    out = []
+    for s in (1, -1):
+        out.append(ellipsoid("Elbow", coll, (s * 0.472, 0.05, 1.288), (0.034, 0.012, 0.034), "forearm", 12, 8))
+    return out
+
+def knees(coll, female):
+    hipx = 0.098 if female else 0.095
+    out = []
+    for s in (1, -1):
+        out.append(ellipsoid("KneeCap", coll, (s * (hipx + 0.01), -0.061, 0.455), (0.05, 0.012, 0.056), "shin", 12, 8))
+    return out
+
 def chest_y(x, z):
     """Front of the chest (ellipse rx 0.215, ry 0.145 at z 1.19)."""
     k = 1 - (x / 0.215) ** 2
@@ -270,7 +322,7 @@ def badge(coll):
     return [box("Badge", coll, (0.1, chest_y(0.1, 1.2) - 0.004, 1.21), (0.06, 0.008, 0.036), "badge")]
 
 def watch(coll):
-    return [cylinder("Watch", coll, (0.64, 0, 1.285), 0.058, 0.035, "accent", 16, rot=(0, math.pi / 2, 0))]
+    return [cylinder("Watch", coll, (0.645, 0, 1.285), 0.041, 0.022, "accent", 16, rot=(0, math.pi / 2, 0))]
 
 def sunglasses(coll):
     out = []
@@ -313,7 +365,9 @@ def material(img):
 def build(name, female, hair_fn, extras, img, x_offset=0.0):
     coll = bpy.data.collections.new(name)
     bpy.context.scene.collection.children.link(coll)
-    parts = [body(coll, female)] + head(coll) + hair_fn(coll)
+    # joints are shaped by the body frame itself (bicep -> elbow -> forearm, thigh -> knee -> calf);
+    # separate elbow / knee-cap pieces looked stuck on, so they are not added
+    parts = [body(coll, female)] + head(coll) + hair_fn(coll) + hands(coll)
     for e in extras: parts += e(coll)
     # join into one mesh
     for o in bpy.context.selected_objects: o.select_set(False)
