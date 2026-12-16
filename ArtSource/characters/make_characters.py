@@ -341,6 +341,122 @@ def chef_buttons(coll):
             out.append(ellipsoid("Btn", coll, (x, chest_y(x, z) - 0.004, z), (0.014, 0.007, 0.014), "accent", 8, 4))
     return out
 
+
+# ------------------------------------------------------------------ rig (Mixamo-style humanoid skeleton)
+P = "mixamorig:"
+FINGERS = (("Index", -0.032, 0.036, 0.03), ("Middle", -0.011, 0.04, 0.033),
+           ("Ring", 0.011, 0.037, 0.031), ("Pinky", 0.031, 0.03, 0.025))
+HEAD_PARTS = ("Head", "Ear", "EyeWhite", "Pupil", "Shine", "Brow", "Nose", "Mouth", "Hair", "Fringe", "Quiff", "Top",
+              "Bangs", "Tail", "Tie", "Cap", "Brim", "Button", "Band", "Puff", "Lens", "Arm", "Bridge")
+
+def skeleton(female):
+    """Bone name -> (head, tail, parent). Character's left side is +X (it faces -Y)."""
+    sh = 0.215 if female else 0.235
+    hipx = 0.098 if female else 0.095
+    cz = 1.285
+    B = {
+        "Hips": ((0, 0, 0.86), (0, 0, 0.98), None),
+        "Spine": ((0, 0, 0.98), (0, 0, 1.1), "Hips"),
+        "Spine1": ((0, 0, 1.1), (0, 0, 1.22), "Spine"),
+        "Spine2": ((0, 0, 1.22), (0, 0, 1.33), "Spine1"),
+        "Neck": ((0, 0, 1.33), (0, 0, 1.43), "Spine2"),
+        "Head": ((0, 0, 1.43), (0, 0, 1.75), "Neck"),
+    }
+    for s, side in ((1, "Left"), (-1, "Right")):
+        B[side + "Shoulder"] = ((s * 0.06, 0, 1.3), (s * sh, 0, cz), "Spine2")
+        B[side + "Arm"] = ((s * sh, 0, cz), (s * 0.47, 0, cz), side + "Shoulder")
+        B[side + "ForeArm"] = ((s * 0.47, 0, cz), (s * 0.665, 0, cz), side + "Arm")
+        B[side + "Hand"] = ((s * 0.665, 0, cz), (s * 0.752, 0, cz), side + "ForeArm")
+        for (fname, y, l1, l2) in FINGERS:
+            x0, x1, x2 = s * 0.752, s * (0.752 + l1), s * (0.752 + l1 + l2)
+            xm = (x1 + x2) / 2
+            B["%sHand%s1" % (side, fname)] = ((x0, y, cz + 0.004), (x1, y, cz + 0.002), side + "Hand")
+            B["%sHand%s2" % (side, fname)] = ((x1, y, cz + 0.002), (xm, y, cz - 0.001), "%sHand%s1" % (side, fname))
+            B["%sHand%s3" % (side, fname)] = ((xm, y, cz - 0.001), (x2, y, cz - 0.004), "%sHand%s2" % (side, fname))
+        t0, t1, t2 = (s * 0.69, -0.045, cz - 0.005), (s * 0.725, -0.075, cz - 0.012), (s * 0.755, -0.092, cz - 0.016)
+        t3 = (s * 0.77, -0.1, cz - 0.018)
+        B[side + "HandThumb1"] = (t0, t1, side + "Hand")
+        B[side + "HandThumb2"] = (t1, t2, side + "HandThumb1")
+        B[side + "HandThumb3"] = (t2, t3, side + "HandThumb2")
+        B[side + "UpLeg"] = ((s * hipx, 0, 0.8), (s * (hipx + 0.01), -0.004, 0.45), "Hips")
+        B[side + "Leg"] = ((s * (hipx + 0.01), -0.004, 0.45), (s * (hipx + 0.01), 0.01, 0.12), side + "UpLeg")
+        B[side + "Foot"] = ((s * (hipx + 0.01), 0.01, 0.12), (s * (hipx + 0.012), -0.1, 0.045), side + "Leg")
+        B[side + "ToeBase"] = ((s * (hipx + 0.012), -0.1, 0.045), (s * (hipx + 0.012), -0.18, 0.045), side + "Foot")
+    return B
+
+BODY_BONES = ("Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand",
+              "RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
+              "RightUpLeg", "RightLeg", "RightFoot", "RightToeBase")
+
+def seg_dist(p, a, b):
+    a, b = Vector(a), Vector(b)
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+    return (p - (a + ab * t)).length
+
+def weight_body(obj, B):
+    """Smooth skinning for the body: each vertex blends its nearest bones (inverse distance^4),
+    never crossing to the other side for legs / arms."""
+    groups = {n: obj.vertex_groups.new(name=P + n) for n in BODY_BONES}
+    for v in obj.data.vertices:
+        p = v.co
+        cands = []
+        for n in BODY_BONES:
+            if n.startswith("Left") and p.x < -0.02: continue
+            if n.startswith("Right") and p.x > 0.02: continue
+            if p.z < 0.8 and ("UpLeg" in n or "Leg" in n or "Foot" in n or "Toe" in n):
+                if (n.startswith("Left") and p.x < 0) or (n.startswith("Right") and p.x > 0): continue
+            h, t, _ = B[n]
+            cands.append((seg_dist(p, h, t), n))
+        cands.sort()
+        dmin = cands[0][0]
+        use = [(d, n) for d, n in cands[:3] if d <= dmin * 1.6 + 0.01]
+        ws = [(1.0 / (d + 0.01) ** 4, n) for d, n in use]
+        tot = sum(w for w, _ in ws)
+        for w, n in ws:
+            groups[n].add([v.index], w / tot, "REPLACE")
+
+def weight_rigid(obj, bone):
+    g = obj.vertex_groups.get(P + bone) or obj.vertex_groups.new(name=P + bone)
+    g.add([v.index for v in obj.data.vertices], 1.0, "REPLACE")
+
+def rigid_bone_for(obj):
+    """Which bone a separate part follows (by its name and where it sits)."""
+    n = obj.name.split(".")[0]
+    x, y = obj.location.x, obj.location.y
+    side = "Left" if x > 0 else "Right"
+    if n in HEAD_PARTS or n.startswith("Tail"): return "Head"
+    if n == "Palm": return side + "Hand"
+    if n in ("Finger", "FingerTip"):
+        fname = min(FINGERS, key=lambda f: abs(f[1] - y))[0]
+        return "%sHand%s%d" % (side, fname, 1 if n == "Finger" else 2)
+    if n == "Thumb": return side + "HandThumb1"
+    if n == "ThumbTip": return side + "HandThumb2"
+    if n == "Watch": return side + "ForeArm"
+    if n in ("Badge", "Btn"): return "Spine2"
+    return "Spine2"
+
+def make_armature(name, B, coll):
+    arm = bpy.data.armatures.new(name + "_Rig")
+    ob = bpy.data.objects.new(name + "_Rig", arm)
+    coll.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob
+    for o in bpy.context.selected_objects: o.select_set(False)
+    ob.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = {}
+    for n, (h, t, parent) in B.items():
+        b = arm.edit_bones.new(P + n)
+        b.head, b.tail = Vector(h), Vector(t)
+        b.roll = 0.0
+        eb[n] = b
+    for n, (h, t, parent) in B.items():
+        if parent:
+            eb[n].parent = eb[parent]
+            eb[n].use_connect = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return ob
+
 BASES = {  # name: (female, hair / hat, extras, palette shown in the preview + exported with the FBX)
     "Man_Short":      (False, hair_short, [badge], "Cashier"),
     "Man_Owner":      (False, hair_quiff, [watch, sunglasses], "Owner"),
@@ -367,8 +483,13 @@ def build(name, female, hair_fn, extras, img, x_offset=0.0):
     bpy.context.scene.collection.children.link(coll)
     # joints are shaped by the body frame itself (bicep -> elbow -> forearm, thigh -> knee -> calf);
     # separate elbow / knee-cap pieces looked stuck on, so they are not added
-    parts = [body(coll, female)] + head(coll) + hair_fn(coll) + hands(coll)
+    body_obj = body(coll, female)
+    parts = [body_obj] + head(coll) + hair_fn(coll) + hands(coll)
     for e in extras: parts += e(coll)
+    B = skeleton(female)
+    for o in parts:
+        if o is body_obj: weight_body(o, B)
+        else: weight_rigid(o, rigid_bone_for(o))
     # join into one mesh
     for o in bpy.context.selected_objects: o.select_set(False)
     for o in parts: o.select_set(True)
@@ -381,28 +502,38 @@ def build(name, female, hair_fn, extras, img, x_offset=0.0):
     minz = min(v.co.z for v in ch.data.vertices)
     for v in ch.data.vertices: v.co.z -= minz
     ch.data.materials.clear(); ch.data.materials.append(material(img))
-    ch.location = (x_offset, 0, 0)
+    # skeleton (the feet were moved down by minz, move the bones the same way)
+    Bs = {n: (tuple(Vector(h) - Vector((0, 0, minz))), tuple(Vector(t) - Vector((0, 0, minz))), par) for n, (h, t, par) in B.items()}
+    rig = make_armature(name, Bs, coll)
+    ch.parent = rig
+    mod = ch.modifiers.new("Armature", "ARMATURE"); mod.object = rig
+    rig.location = (x_offset, 0, 0)
+    ch.location = (0, 0, 0)
     tris = sum(len(p.vertices) - 2 for p in ch.data.polygons)
     return ch, tris
 
 def export(ch, path):
+    """Rigged FBX: armature + skinned mesh, T-pose, ready for Unity's Humanoid avatar."""
+    rig = ch.parent
     for o in bpy.context.selected_objects: o.select_set(False)
-    ch.select_set(True)
-    loc = ch.location.copy(); ch.location = (0, 0, 0)
+    ch.select_set(True); rig.select_set(True)
+    loc = rig.location.copy(); rig.location = (0, 0, 0)
+    bpy.context.view_layer.update()
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, apply_unit_scale=True, apply_scale_options="FBX_SCALE_ALL",
                              mesh_smooth_type="FACE", path_mode="COPY", embed_textures=True, add_leaf_bones=False,
-                             bake_anim=False, object_types={"MESH"})
-    ch.location = loc
+                             bake_anim=False, object_types={"MESH", "ARMATURE"}, use_armature_deform_only=True,
+                             armature_nodetype="NULL", primary_bone_axis="Y", secondary_bone_axis="X")
+    rig.location = loc
 
 def run(export_fbx=True):
     clear_scene()
     report = {}
     chars = []
     for i, (name, (female, hair_fn, extras, pal)) in enumerate(BASES.items()):
-        ch, tris = build(name, female, hair_fn, extras, palette_image(pal), x_offset=i * 0.95)
+        ch, tris = build(name, female, hair_fn, extras, palette_image(pal), x_offset=i * 1.75)
         chars.append(ch)
         report[name] = tris
-        if export_fbx: export(ch, os.path.join(OUT, name + ".fbx"))
+        if export_fbx: export(ch, os.path.join(OUT, "Rigged", name + ".fbx"))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "ArtSource", "characters", "characters.blend"))
     return report
 
