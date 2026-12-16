@@ -1515,6 +1515,12 @@ namespace BusinessEmpire.UI
 
             SectionTitle("Display");
             var display = Card();
+            var gfxRow = HStack(display, 10f, 56f);
+            Label(gfxRow, "Graphics", 23, Color.white, flexible: true);
+            bool high = GraphicsQuality.EffectsOn;
+            Btn(gfxRow, "Low", () => { GraphicsQuality.SetEffects(false); Rebuild(); }, !high ? Accent : ButtonGrey, 110f);
+            Btn(gfxRow, "High", () => { GraphicsQuality.SetEffects(true); Rebuild(); }, high ? Accent : ButtonGrey, 110f);
+            Label(display, high ? "Glow and warm colours on." : "Effects off - smoother on older phones.", 21, SubText);
             var row = HStack(display, 10f, 56f);
             Label(row, "Show FPS counter", 23, Color.white, flexible: true);
             bool on = PlayerPrefs.GetInt(ShowFpsKey, 1) == 1;
@@ -1530,6 +1536,7 @@ namespace BusinessEmpire.UI
                 PlayerPrefs.SetFloat(PlayerInputReader.LookSensitivityKey, 1f);
                 SetShowFps(true);
                 SetSteering(false);
+                GraphicsQuality.SetEffects(true);
                 BusinessEmpire.Audio.AudioManager.SetMusicVolume(BusinessEmpire.Audio.AudioManager.DefaultMusicVolume);
                 BusinessEmpire.Audio.AudioManager.SetSfxVolume(BusinessEmpire.Audio.AudioManager.DefaultSfxVolume);
                 feedback = "Settings reset.";

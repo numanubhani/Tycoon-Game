@@ -26,10 +26,20 @@ namespace BusinessEmpire.UI
         [SerializeField] Text waitingBannerText;
 
         CheckoutCounter counter;
+        Text amountsText;   // right-aligned price column next to itemsText (built in code)
 
         void Start()
         {
             counter = FindAnyObjectByType<CheckoutCounter>();
+            if (itemsText != null)
+            {
+                amountsText = Instantiate(itemsText, itemsText.transform.parent);
+                amountsText.name = "Amounts";
+                amountsText.alignment = TextAnchor.UpperRight;
+                amountsText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                itemsText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                itemsText.supportRichText = amountsText.supportRichText = true;
+            }
             if (primaryButton != null) primaryButton.onClick.AddListener(OnPrimary);
             Refresh();
         }
@@ -71,6 +81,7 @@ namespace BusinessEmpire.UI
             {
                 headerText.text = "Checkout";
                 itemsText.text = counter.WaitingCount > 0 ? "Customer walking to the till..." : "No customers yet.";
+                if (amountsText != null) amountsText.text = string.Empty;
                 totalText.text = string.Empty;
                 paymentText.text = string.Empty;
                 primaryButton.gameObject.SetActive(false);
@@ -78,7 +89,9 @@ namespace BusinessEmpire.UI
             }
 
             headerText.text = $"{session.Customer.CustomerName}  ·  {session.ItemCount} items";
-            itemsText.text = BuildItemList(session);
+            BillFormatter.Columns(session, 9, out string names, out string amounts);
+            itemsText.text = names;
+            if (amountsText != null) amountsText.text = amounts;
             totalText.text = $"Total  {Money.Format(session.ScannedTotalCents)}";
             paymentText.text = BuildPaymentLine(session);
 
@@ -86,20 +99,6 @@ namespace BusinessEmpire.UI
             primaryButton.gameObject.SetActive(label != null);
             primaryButton.interactable = counter.CanUsePrimaryAction;
             if (label != null) primaryButtonLabel.text = label;
-        }
-
-        static string BuildItemList(CheckoutSession session)
-        {
-            var sb = new StringBuilder();
-            int start = Mathf.Max(0, session.ScannedCount - 6); // last 6 scanned
-            for (int i = start; i < session.ScannedCount; i++)
-            {
-                var p = session.Items[i];
-                sb.Append(p.DisplayName).Append("   ").Append(Money.Format(session.ScannedPrices[i])).Append('\n');
-            }
-            int remaining = session.ItemCount - session.ScannedCount;
-            if (remaining > 0) sb.Append($"<i>{remaining} item(s) still in the basket</i>");
-            return sb.ToString();
         }
 
         static string BuildPaymentLine(CheckoutSession session)
