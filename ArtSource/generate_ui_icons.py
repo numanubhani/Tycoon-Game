@@ -64,6 +64,21 @@ def cart(size=128):
     finish(img, size, "Cart")
 
 
+def missions(size=128):
+    """Clipboard with a tick: the Missions button."""
+    n = size * S
+    img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([n * 0.16, n * 0.12, n * 0.84, n * 0.95], int(n * 0.08), fill=(214, 150, 70, 255))
+    d.rounded_rectangle([n * 0.24, n * 0.2, n * 0.76, n * 0.88], int(n * 0.04), fill=(250, 250, 252, 255))
+    d.rounded_rectangle([n * 0.36, n * 0.05, n * 0.64, n * 0.2], int(n * 0.05), fill=(110, 116, 130, 255))
+    for k in range(3):
+        y = n * (0.36 + k * 0.16)
+        d.line([(n * 0.31, y), (n * 0.38, y + n * 0.05), (n * 0.47, y - n * 0.05)], fill=(60, 190, 90, 255), width=int(n * 0.035), joint="curve")
+        d.rounded_rectangle([n * 0.52, y - n * 0.02, n * 0.7, y + n * 0.025], int(n * 0.02), fill=(150, 158, 172, 255))
+    finish(img, size, "Missions")
+
+
 def rounded(size=64, radius=18):
     n = size * S
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
@@ -72,4 +87,4 @@ def rounded(size=64, radius=18):
 
 
 if __name__ == "__main__":
-    coin(); calendar(); cart(); rounded()
+    coin(); calendar(); cart(); missions(); rounded()

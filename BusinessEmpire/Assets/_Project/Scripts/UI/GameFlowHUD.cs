@@ -80,6 +80,7 @@ namespace BusinessEmpire.UI
             refreshTimer = 0.25f;
             RefreshClock();
             RefreshMissions();
+            RefreshMissionsUi();
             RefreshShortcuts();
         }
 
@@ -131,6 +132,158 @@ namespace BusinessEmpire.UI
                 if (n > 0) Debug.Log($"[Shortcuts] Put {n} items on the shelves.");
             });
             SetCollapsed(PlayerPrefs.GetInt(MissionsCollapsedKey, 0) == 1);
+            BuildMissionsButton();
+        }
+
+        // ---------------- Missions button + pop-up (keeps the main screen clear) ----------------
+
+        RectTransform missionsButton, missionsModal;
+        Text missionsSub, modalTitle, modalBody;
+        GameObject badge;
+        string seenTitle;
+
+        void BuildMissionsButton()
+        {
+            if (missionPanel == null) return;
+            missionPanel.gameObject.SetActive(false);   // the old box: its texts still feed the pop-up
+
+            var go = new GameObject("MissionsButton", typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(transform, false);
+            missionsButton = (RectTransform)go.transform;
+            missionsButton.anchorMin = missionsButton.anchorMax = new Vector2(0f, 1f);
+            missionsButton.pivot = new Vector2(0f, 1f);
+            missionsButton.anchoredPosition = new Vector2(20f, -122f);
+            missionsButton.sizeDelta = new Vector2(250f, 72f);
+            var img = go.GetComponent<Image>();
+            img.sprite = UiIcons.Rounded; img.type = Image.Type.Sliced;
+            img.color = new Color(0.06f, 0.08f, 0.12f, 0.82f);
+            go.GetComponent<Button>().onClick.AddListener(() => ShowMissions(true));
+
+            var icon = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            icon.transform.SetParent(missionsButton, false);
+            var ir = (RectTransform)icon.transform;
+            ir.anchorMin = ir.anchorMax = new Vector2(0f, 0.5f); ir.pivot = new Vector2(0f, 0.5f);
+            ir.anchoredPosition = new Vector2(12f, 0f); ir.sizeDelta = new Vector2(50f, 50f);
+            icon.GetComponent<Image>().sprite = UiIcons.Get("Missions");
+            icon.GetComponent<Image>().raycastTarget = false;
+
+            var t = NewText(missionsButton, "Label", "Missions", 28, TextAnchor.UpperLeft);
+            t.fontStyle = FontStyle.Bold;
+            t.rectTransform.anchorMin = Vector2.zero; t.rectTransform.anchorMax = Vector2.one;
+            t.rectTransform.offsetMin = new Vector2(72f, 0f); t.rectTransform.offsetMax = new Vector2(-8f, -8f);
+            missionsSub = NewText(missionsButton, "Sub", "", 20, TextAnchor.LowerLeft);
+            missionsSub.color = new Color(1f, 0.84f, 0.4f);
+            missionsSub.rectTransform.anchorMin = Vector2.zero; missionsSub.rectTransform.anchorMax = Vector2.one;
+            missionsSub.rectTransform.offsetMin = new Vector2(72f, 8f); missionsSub.rectTransform.offsetMax = new Vector2(-8f, 0f);
+
+            // red dot: something new since you last looked
+            badge = new GameObject("Badge", typeof(RectTransform), typeof(Image));
+            badge.transform.SetParent(missionsButton, false);
+            var br = (RectTransform)badge.transform;
+            br.anchorMin = br.anchorMax = new Vector2(1f, 1f);
+            br.anchoredPosition = new Vector2(-6f, -6f); br.sizeDelta = new Vector2(22f, 22f);
+            var bi = badge.GetComponent<Image>();
+            bi.sprite = UiIcons.Rounded; bi.color = new Color(0.95f, 0.25f, 0.25f); bi.raycastTarget = false;
+
+            // shortcut buttons (Skip unloading / Fast stock) sit under the Missions button
+            foreach (var b in new[] { skipUnloadButton, fastStockButton })
+                if (b != null) ((RectTransform)b.transform).anchoredPosition = new Vector2(20f, -204f);
+        }
+
+        void BuildMissionsModal()
+        {
+            var dim = new GameObject("MissionsModal", typeof(RectTransform), typeof(Image), typeof(Button));
+            dim.transform.SetParent(transform, false);
+            missionsModal = (RectTransform)dim.transform;
+            missionsModal.anchorMin = Vector2.zero; missionsModal.anchorMax = Vector2.one;
+            missionsModal.offsetMin = missionsModal.offsetMax = Vector2.zero;
+            dim.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+            dim.GetComponent<Button>().onClick.AddListener(() => ShowMissions(false));
+
+            var card = new GameObject("Card", typeof(RectTransform), typeof(Image), typeof(Button));
+            card.transform.SetParent(missionsModal, false);
+            var cr = (RectTransform)card.transform;
+            cr.sizeDelta = new Vector2(1040f, 640f);
+            var ci = card.GetComponent<Image>();
+            ci.sprite = UiIcons.Rounded; ci.type = Image.Type.Sliced; ci.color = new Color(0.07f, 0.09f, 0.13f, 0.97f);
+            card.GetComponent<Button>().transition = Selectable.Transition.None; // taps on the card don't close it
+
+            var icon = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            icon.transform.SetParent(cr, false);
+            var ir = (RectTransform)icon.transform;
+            ir.anchorMin = ir.anchorMax = new Vector2(0f, 1f); ir.pivot = new Vector2(0f, 1f);
+            ir.anchoredPosition = new Vector2(34f, -28f); ir.sizeDelta = new Vector2(64f, 64f);
+            icon.GetComponent<Image>().sprite = UiIcons.Get("Missions");
+
+            var head = NewText(cr, "Heading", "Missions", 44, TextAnchor.MiddleLeft);
+            head.fontStyle = FontStyle.Bold;
+            Place(head.rectTransform, 112f, 28f, 700f, 64f);
+
+            var close = new GameObject("Close", typeof(RectTransform), typeof(Image), typeof(Button));
+            close.transform.SetParent(cr, false);
+            var clr = (RectTransform)close.transform;
+            clr.anchorMin = clr.anchorMax = new Vector2(1f, 1f); clr.pivot = new Vector2(1f, 1f);
+            clr.anchoredPosition = new Vector2(-28f, -28f); clr.sizeDelta = new Vector2(72f, 64f);
+            var cli = close.GetComponent<Image>(); cli.sprite = UiIcons.Rounded; cli.type = Image.Type.Sliced; cli.color = new Color(0.3f, 0.32f, 0.38f);
+            close.GetComponent<Button>().onClick.AddListener(() => ShowMissions(false));
+            var x = NewText(clr, "X", "X", 32, TextAnchor.MiddleCenter);
+            x.fontStyle = FontStyle.Bold;
+            x.rectTransform.anchorMin = Vector2.zero; x.rectTransform.anchorMax = Vector2.one;
+            x.rectTransform.offsetMin = x.rectTransform.offsetMax = Vector2.zero;
+
+            modalTitle = NewText(cr, "Title", "", 34, TextAnchor.UpperLeft);
+            modalTitle.fontStyle = FontStyle.Bold;
+            modalTitle.color = new Color(1f, 0.84f, 0.3f);
+            modalTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
+            Place(modalTitle.rectTransform, 40f, 120f, 960f, 50f);
+            modalBody = NewText(cr, "Body", "", 30, TextAnchor.UpperLeft);
+            modalBody.horizontalOverflow = HorizontalWrapMode.Wrap;
+            modalBody.verticalOverflow = VerticalWrapMode.Truncate;
+            modalBody.lineSpacing = 1.15f;
+            Place(modalBody.rectTransform, 40f, 184f, 960f, 420f);
+            missionsModal.gameObject.SetActive(false);
+        }
+
+        static void Place(RectTransform r, float x, float y, float w, float h)
+        {
+            r.anchorMin = r.anchorMax = new Vector2(0f, 1f);
+            r.pivot = new Vector2(0f, 1f);
+            r.anchoredPosition = new Vector2(x, -y);
+            r.sizeDelta = new Vector2(w, h);
+        }
+
+        void ShowMissions(bool show)
+        {
+            if (show && missionsModal == null) BuildMissionsModal();
+            if (missionsModal == null) return;
+            missionsModal.gameObject.SetActive(show);
+            missionsModal.SetAsLastSibling();
+            if (show) { seenTitle = missionTitle.text; RefreshMissionsUi(); }
+        }
+
+        void RefreshMissionsUi()
+        {
+            if (missionsButton == null) return;
+            bool menus = summaryPanel.activeSelf || startMenu.activeSelf;
+            missionsButton.gameObject.SetActive(!menus);
+            if (missionsSub != null)
+            {
+                if (guide != null && !guide.IsDone) missionsSub.text = $"First day {(int)guide.Step + 1}/{(int)GuideStep.Done}";
+                else if (missions != null && missions.Missions.Count > 0)
+                {
+                    int done = 0;
+                    foreach (var m in missions.Missions) if (m.Completed) done++;
+                    missionsSub.text = $"{done}/{missions.Missions.Count} done today";
+                }
+                else missionsSub.text = clock != null ? $"Day {clock.Day}" : string.Empty;
+            }
+            if (badge != null) badge.SetActive(missionTitle.text != seenTitle && (missionsModal == null || !missionsModal.gameObject.activeSelf));
+            if (missionsModal != null && missionsModal.gameObject.activeSelf)
+            {
+                seenTitle = missionTitle.text;
+                modalTitle.text = missionTitle.text;
+                modalBody.text = missionBody.text;
+            }
         }
 
         void SetCollapsed(bool value)
@@ -141,7 +294,7 @@ namespace BusinessEmpire.UI
             missionPanel.sizeDelta = new Vector2(PanelWidth, value ? CollapsedHeight : PanelHeight);
             missionBody.gameObject.SetActive(!value);
             collapseArrow.text = value ? "\u25BC" : "\u25B2";
-            float y = missionPanel.anchoredPosition.y - missionPanel.sizeDelta.y - 10f;
+            float y = missionsButton != null ? -204f : missionPanel.anchoredPosition.y - missionPanel.sizeDelta.y - 10f;
             foreach (var b in new[] { skipUnloadButton, fastStockButton })
                 if (b != null) ((RectTransform)b.transform).anchoredPosition = new Vector2(missionPanel.anchoredPosition.x, y);
         }

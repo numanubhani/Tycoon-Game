@@ -31,6 +31,7 @@ namespace BusinessEmpire.Suppliers
         Transform dropOff;
         DeliveryTruck truck;
         int unloadIndex;
+        StorageRacks racks;
 
         public IReadOnlyList<PendingDelivery> Pending => pending;
         public float DeliverySeconds => deliverySeconds;
@@ -145,9 +146,13 @@ namespace BusinessEmpire.Suppliers
                 SpawnBox(delivery.Product, delivery.Product.UnitsPerCase, NextStoragePosition(), dropOff.rotation, onTruck: false);
         }
 
-        /// <summary>Next free spot in the storage room: a small grid beside the drop-off point, stacking when taken.</summary>
+        /// <summary>Next free spot in the storage room: a free rack slot, else a small grid beside the drop-off point (stacking).</summary>
         public Vector3 NextStoragePosition()
         {
+            // racks first (one case per slot), the floor only when they are full
+            if (racks == null) racks = FindAnyObjectByType<StorageRacks>();
+            if (racks != null && racks.TryTakeSlot(out Vector3 rackSlot)) return rackSlot;
+
             int floorSlots = boxesPerRow * 2;
             int slot = unloadIndex % floorSlots;
             int layer = (unloadIndex / floorSlots) % maxStackHeight;

@@ -198,6 +198,59 @@ def sign(w=2048, h=448):
     print("T_Store_Sign", img.size)
 
 
+# ---------- neon signs (RGBA: letters only, transparent background, for alpha-clip + emission) ----------
+def neon(name, text, colour, w=2048, h=512, size=300, tube=16):
+    from PIL import ImageFilter
+    font = ImageFont.truetype("/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf", size)
+    mask = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(mask)
+    tw = d.textlength(text, font=font)
+    bbox = d.textbbox((0, 0), text, font=font)
+    y = (h - (bbox[3] - bbox[1])) / 2 - bbox[1]
+    d.text(((w - tw) / 2, y), text, font=font, fill=255, stroke_width=tube, stroke_fill=255)
+    inner = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(inner).text(((w - tw) / 2, y), text, font=font, fill=255)
+    # neon look: coloured tube outline, bright near-white core in the middle of the letters
+    core = inner.filter(ImageFilter.MinFilter(9))
+    rgb = Image.new("RGB", (w, h), colour)
+    white = Image.new("RGB", (w, h), tuple(min(255, c + 150) for c in colour))
+    rgb.paste(white, (0, 0), core)
+    img = rgb.convert("RGBA")
+    img.putalpha(mask)
+    img.save(os.path.join(OUT, name + ".png"))
+    print(name)
+
+
+def awning(n=512, stripes=8):
+    img = Image.new("RGB", (n, n), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    w = n // stripes
+    for i in range(0, stripes, 2):
+        d.rectangle([i * w, 0, (i + 1) * w - 1, n], fill=(206, 40, 46))
+    arr = np.asarray(img).astype(float)
+    arr += (periodic_noise(n, 60, 9)[..., None] - 0.5) * 14
+    save("T_Store_Awning", arr)
+
+
+def poster(w=768, h=1024):
+    img = Image.new("RGB", (w, h), (250, 204, 40))
+    d = ImageDraw.Draw(img)
+    fb = "/usr/share/fonts/truetype/google-fonts/Poppins-Bold.ttf"
+    d.rectangle([0, 0, w, 210], fill=(214, 40, 48))
+    f1 = ImageFont.truetype(fb, 120)
+    t = "DAILY"; d.text(((w - d.textlength(t, font=f1)) / 2, 30), t, font=f1, fill=(255, 255, 255))
+    f2 = ImageFont.truetype(fb, 150)
+    t = "DEALS"; d.text(((w - d.textlength(t, font=f2)) / 2, 230), t, font=f2, fill=(214, 40, 48))
+    d.ellipse([w * 0.2, 470, w * 0.8, 470 + w * 0.6], fill=(214, 40, 48))
+    f3 = ImageFont.truetype(fb, 170)
+    t = "-20%"; d.text(((w - d.textlength(t, font=f3)) / 2, 520), t, font=f3, fill=(255, 255, 255))
+    f4 = ImageFont.truetype(fb, 54)
+    t = "on fresh fruit & snacks"; d.text(((w - d.textlength(t, font=f4)) / 2, 940), t, font=f4, fill=(60, 40, 20))
+    d.rectangle([0, 0, w - 1, h - 1], outline=(60, 40, 20), width=10)
+    img.save(os.path.join(OUT, "T_Store_Poster.png"))
+    print("T_Store_Poster")
+
+
 if __name__ == "__main__":
     floor_tiles()
     wood("T_Store_WoodLight", (196, 146, 96), seed=3)
@@ -207,3 +260,7 @@ if __name__ == "__main__":
     metal()
     atlas()
     sign()
+    neon("T_Store_NeonSuperMart", "SUPER MART", (255, 46, 160))
+    neon("T_Store_NeonOpen", "OPEN", (40, 255, 120), w=1024, h=384, size=230, tube=14)
+    awning()
+    poster()

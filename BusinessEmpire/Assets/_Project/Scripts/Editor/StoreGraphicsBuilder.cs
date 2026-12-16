@@ -30,6 +30,7 @@ namespace BusinessEmpire.EditorTools
         const string MatDir = Root + "/Materials";
         const string MeshDir = Root + "/Meshes";
         const float WallHeight = 3.5f;
+        const float CeilingY = WallHeight - 0.05f;   // ceiling underside, 5 cm below the wall tops
 
         static readonly Color WarmLight = new Color(1f, 0.86f, 0.7f);
 
@@ -60,11 +61,16 @@ namespace BusinessEmpire.EditorTools
             BuildWindows(art, m);
             DressFixtures(store, m);
             BuildSign(art, m);
-            BuildPlants(art, m);
+            BuildPlants(art, m, "Plants", new[] { new Vector3(-7.0f, 0f, 0.55f), new Vector3(7.05f, 0f, 0.6f), new Vector3(7.15f, 0f, 12.6f), new Vector3(3.2f, 0f, 13.5f) });
+            BuildFacade(art, m);
+            BuildCounterDecor(art, m);
+            BuildStorageRacks(store, art, m);
+            BuildOfficeScreen(art, m);
             BuildProbes(store, art);
             SetupLightingFlags(store);
             SetupPostProcessing();
             SetupLightingSettings();
+            CheckoutLoopBuilder.BakeNavMesh();   // racks changed the storage-room footprint
             EditorSceneManager.MarkSceneDirty(store.gameObject.scene);
             Debug.Log("[StoreGfx] Store graphics built. Next: Tools > Greybox > Store Graphics > 2. Bake store lighting.");
         }
@@ -94,7 +100,8 @@ namespace BusinessEmpire.EditorTools
         class Mats
         {
             public Material Floor, Plaster, Ceiling, WoodLight, WoodDark, Metal, White, Dark, LightPanel, Glass,
-                            FridgeGlow, Products, Sign, Screen, Leaf, Pot, Stone, Belt, CoveLight;
+                            FridgeGlow, Products, Sign, Screen, Leaf, Pot, Stone, Belt, CoveLight,
+                            NeonSuperMart, NeonOpen, Awning, Poster, Fascia, Lamp, TvScreen;
 
             public Mats()
             {
@@ -116,6 +123,13 @@ namespace BusinessEmpire.EditorTools
                 Sign = Emissive("M_Store_Sign", Tex("T_Store_Sign"), Color.white, Color.white * 2.4f, Tex("T_Store_Sign_Emission"));
                 Leaf = Lit("M_Store_Leaf", null, new Color(0.22f, 0.5f, 0.2f), 0.35f);
                 Pot = Lit("M_Store_PlantPot", null, new Color(0.95f, 0.95f, 0.93f), 0.6f);
+                NeonSuperMart = Neon("M_Store_NeonSuperMart", Tex("T_Store_NeonSuperMart"), new Color(1f, 0.25f, 0.7f) * 5f);
+                NeonOpen = Neon("M_Store_NeonOpen", Tex("T_Store_NeonOpen"), new Color(0.2f, 1f, 0.45f) * 4f);
+                Awning = Lit("M_Store_Awning", Tex("T_Store_Awning"), Color.white, 0.3f);
+                Poster = Lit("M_Store_Poster", Tex("T_Store_Poster"), Color.white, 0.35f);
+                Fascia = Lit("M_Store_Fascia", null, new Color(0.11f, 0.12f, 0.15f), 0.45f);
+                Lamp = Emissive("M_Store_WallLamp", null, new Color(1f, 0.9f, 0.7f), new Color(1f, 0.8f, 0.5f) * 4f);
+                TvScreen = Unlit("M_Store_TvScreen", new Color(0.02f, 0.03f, 0.05f));
                 Glass = Lit("M_Store_Glass", null, new Color(0.75f, 0.88f, 0.95f, 0.22f), 0.95f, 0f, transparent: true);
             }
         }
@@ -156,6 +170,34 @@ namespace BusinessEmpire.EditorTools
                 mat.renderQueue = -1;
             }
             mat.enableInstancing = true;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>Neon: letters only (alpha clip) that glow; no shadows.</summary>
+        static Material Neon(string name, Texture2D tex, Color emission)
+        {
+            var mat = Emissive(name, tex, Color.white, emission, tex);
+            mat.SetFloat("_AlphaClip", 1f);
+            mat.SetFloat("_Cutoff", 0.4f);
+            mat.EnableKeyword("_ALPHATEST_ON");
+            mat.renderQueue = (int)RenderQueue.AlphaTest;
+            mat.SetOverrideTag("RenderType", "TransparentCutout");
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static Material Unlit(string name, Color color)
+        {
+            string path = $"{MatDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.shader = Shader.Find("Universal Render Pipeline/Unlit");
+            mat.SetColor("_BaseColor", color);
             EditorUtility.SetDirty(mat);
             return mat;
         }
@@ -273,7 +315,7 @@ namespace BusinessEmpire.EditorTools
             var b = new BoxMeshBuilder();
             b.AddBox(Vector3.zero, new Vector3(15.4f, 0.06f, 19.4f), 1.2f);
             var go = MeshObject("Ceiling", art, SaveMesh(b.Build("Store_Ceiling"), "Store_Ceiling", true), m.Ceiling);
-            go.transform.localPosition = new Vector3(0f, WallHeight + 0.03f, 9.5f);
+            go.transform.localPosition = new Vector3(0f, CeilingY + 0.03f, 9.5f);   // overlaps the wall tops: no light leaks at the seam
             go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.TwoSided; // keeps the sun out
             var col = go.AddComponent<BoxCollider>();                                    // keeps the camera inside
             col.size = new Vector3(15.4f, 0.06f, 19.4f);
@@ -295,12 +337,12 @@ namespace BusinessEmpire.EditorTools
             foreach (var s in spots)
             {
                 var panel = MeshObject("Panel_" + i, lights, panelMesh, m.LightPanel);
-                panel.transform.localPosition = new Vector3(s.x, WallHeight - 0.015f, s.z);
+                panel.transform.localPosition = new Vector3(s.x, CeilingY - 0.015f, s.z);
                 panel.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
 
                 var lgo = new GameObject("AreaLight_" + i);
                 lgo.transform.SetParent(lights, false);
-                lgo.transform.localPosition = new Vector3(s.x, WallHeight - 0.04f, s.z);
+                lgo.transform.localPosition = new Vector3(s.x, CeilingY - 0.04f, s.z);
                 lgo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 var l = lgo.AddComponent<Light>();
                 l.type = LightType.Rectangle;
@@ -520,11 +562,10 @@ namespace BusinessEmpire.EditorTools
             go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // face the shop floor
         }
 
-        static void BuildPlants(Transform art, Mats m)
+        static void BuildPlants(Transform art, Mats m, string groupName, Vector3[] spots)
         {
-            var plants = new GameObject("Plants").transform;
+            var plants = new GameObject(groupName).transform;
             plants.SetParent(art, false);
-            var spots = new[] { new Vector3(-7.0f, 0f, 0.55f), new Vector3(7.05f, 0f, 0.6f), new Vector3(7.15f, 0f, 12.6f), new Vector3(3.2f, 0f, 13.5f) };
             var cyl = Resources.GetBuiltinResource<Mesh>("Cylinder.fbx");
             var sphere = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
             var rnd = new System.Random(5);
@@ -546,6 +587,215 @@ namespace BusinessEmpire.EditorTools
                     leaf.transform.localScale = new Vector3(0.22f, 0.62f, 0.07f);
                 }
             }
+        }
+
+
+        // ---------------------------------------------------------------- store front
+        /// <summary>
+        /// Street side of the store (front wall's outside face is z = -0.2):
+        /// dark fascia band with the pink "SUPER MART" neon, red-white awning over the windows and door,
+        /// dark wood cladding at the bottom, two warm wall lamps by the door, a green "OPEN" neon in the
+        /// window (lit only while the store is open) and two plants by the entrance.
+        /// </summary>
+        static void BuildFacade(Transform art, Mats m)
+        {
+            var facade = new GameObject("Facade").transform;
+            facade.SetParent(art, false);
+            const float face = -0.2f;
+
+            var fascia = new BoxMeshBuilder();
+            fascia.AddBox(new Vector3(0f, 3.55f, face - 0.04f), new Vector3(15.6f, 1.3f, 0.08f));
+            MeshObject("Fascia", facade, SaveMesh(fascia.Build("Store_Fascia"), "Store_Fascia", true), m.Fascia);
+
+            var neon = new BoxMeshBuilder();
+            neon.AddPictureBox(Vector3.zero, new Vector3(4.6f, 1.15f, 0.02f));
+            var neonGo = MeshObject("Neon_SuperMart", facade, SaveMesh(neon.Build("Store_NeonSuperMart"), "Store_NeonSuperMart", true), m.NeonSuperMart);
+            neonGo.transform.localPosition = new Vector3(0f, 3.55f, face - 0.1f);
+            neonGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);   // faces the street
+            neonGo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            // awning: 15 m wide, sloping 25 degrees down and out from just above the windows
+            var awning = new BoxMeshBuilder();
+            var valance = new BoxMeshBuilder();
+            const float depth = 1.05f;
+            Vector3 top = new Vector3(0f, 2.75f, face);
+            Vector3 dir = new Vector3(0f, -Mathf.Sin(25f * Mathf.Deg2Rad), -Mathf.Cos(25f * Mathf.Deg2Rad));
+            awning.AddBox(top + dir * (depth * 0.5f), new Vector3(15.2f, 0.035f, depth), 1.2f, Quaternion.Euler(-25f, 0f, 0f));
+            Vector3 edge = top + dir * depth;
+            valance.AddBox(edge + new Vector3(0f, -0.09f, 0f), new Vector3(15.2f, 0.18f, 0.03f), 1.2f);
+            var aw = MeshObject("Awning", facade, Combine("Store_Awning", true, awning, valance), m.Awning, m.Awning);
+
+            // dark wood cladding under the windows, either side of the door
+            var clad = new BoxMeshBuilder();
+            clad.AddBox(new Vector3(-4.35f, 0.475f, face - 0.015f), new Vector3(6.7f, 0.95f, 0.03f), 1.2f);
+            clad.AddBox(new Vector3(4.35f, 0.475f, face - 0.015f), new Vector3(6.7f, 0.95f, 0.03f), 1.2f);
+            MeshObject("Cladding", facade, SaveMesh(clad.Build("Store_Cladding"), "Store_Cladding", true), m.WoodDark);
+
+            // wall lamps beside the door
+            var lamps = new BoxMeshBuilder();
+            var lampBody = new BoxMeshBuilder();
+            foreach (float x in new[] { -1.45f, 1.45f })
+            {
+                lampBody.AddBox(new Vector3(x, 2.3f, face - 0.06f), new Vector3(0.16f, 0.3f, 0.12f));
+                lamps.AddBox(new Vector3(x, 2.3f, face - 0.125f), new Vector3(0.1f, 0.22f, 0.01f));
+            }
+            var lampGo = MeshObject("WallLamps", facade, Combine("Store_WallLamps", true, lampBody, lamps), m.Dark, m.Lamp);
+            lampGo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            // green OPEN neon hanging inside the shop window, readable from the street
+            var open = new BoxMeshBuilder();
+            open.AddPictureBox(Vector3.zero, new Vector3(1.1f, 0.41f, 0.01f));
+            var openGo = MeshObject("Neon_Open", facade, SaveMesh(open.Build("Store_NeonOpen"), "Store_NeonOpen", false), m.NeonOpen);
+            GameObjectUtility.SetStaticEditorFlags(openGo, 0);   // switched on and off, so not baked
+            openGo.transform.localPosition = new Vector3(-2.3f, 1.85f, -0.05f);
+            openGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            openGo.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            var sign = openGo.AddComponent<OpenSign>();
+            sign.SetRenderer(openGo.GetComponent<MeshRenderer>());
+
+            BuildPlants(facade, m, "EntrancePlants", new[] { new Vector3(-1.75f, 0f, -0.75f), new Vector3(1.75f, 0f, -0.75f) });
+        }
+
+        // ---------------------------------------------------------------- behind the counter
+        /// <summary>Wall shelf with sweets and snacks behind the cashier + a "DAILY DEALS" poster near the queue.</summary>
+        static void BuildCounterDecor(Transform art, Mats m)
+        {
+            var root = new GameObject("CounterDecor").transform;
+            root.SetParent(art, false);
+
+            // wall shelf on the right wall (inner face x = 7.5), facing the shop (-X)
+            var shelf = new GameObject("WallShelf").transform;
+            shelf.SetParent(root, false);
+            shelf.localPosition = new Vector3(7.5f, 0f, 3.0f);
+            shelf.localRotation = Quaternion.Euler(0f, -90f, 0f);    // local +Z = into the shop
+            var wood = new BoxMeshBuilder();
+            wood.AddBox(new Vector3(0f, 1.7f, 0.015f), new Vector3(1.9f, 1.1f, 0.03f), 1.2f);            // back board
+            wood.AddBox(new Vector3(-0.935f, 1.7f, 0.14f), new Vector3(0.03f, 1.1f, 0.25f), 1.2f);
+            wood.AddBox(new Vector3(0.935f, 1.7f, 0.14f), new Vector3(0.03f, 1.1f, 0.25f), 1.2f);
+            foreach (float y in new[] { 1.18f, 1.54f, 1.9f, 2.24f })
+                wood.AddBox(new Vector3(0f, y - 0.0125f, 0.14f), new Vector3(1.84f, 0.025f, 0.25f), 1.2f);
+            var goods = new BoxMeshBuilder();
+            var rnd = new System.Random(77);
+            int[] rows = { (int)ProductCategory.Sweets, (int)ProductCategory.Snacks, (int)ProductCategory.Sweets };
+            float[] levels = { 1.18f, 1.54f, 1.9f };
+            for (int l = 0; l < levels.Length; l++)
+            {
+                float x = -0.88f;
+                while (true)
+                {
+                    float w = 0.07f + (float)rnd.NextDouble() * 0.04f;
+                    if (x + w > 0.88f) break;
+                    float h = 0.12f + (float)rnd.NextDouble() * 0.12f;
+                    goods.AddAtlasBox(new Vector3(x + w * 0.5f, levels[l] + h * 0.5f, 0.2f), new Vector3(w, h, 0.09f),
+                                      AtlasCell(rows[l], rnd.Next(ShelfProductDisplay.AtlasColumns)));
+                    x += w + 0.01f;
+                }
+            }
+            MeshObject("Model", shelf, Combine("Store_WallShelf", true, wood, goods), m.WoodDark, m.Products);
+
+            // framed poster near the queue
+            var poster = new GameObject("Poster").transform;
+            poster.SetParent(root, false);
+            poster.localPosition = new Vector3(7.5f, 0f, 5.6f);
+            poster.localRotation = Quaternion.Euler(0f, -90f, 0f);
+            var frame = new BoxMeshBuilder();
+            frame.AddBox(new Vector3(0f, 1.95f, 0.02f), new Vector3(0.7f, 0.9f, 0.04f), 1.2f);
+            var pic = new BoxMeshBuilder();
+            pic.AddPictureBox(new Vector3(0f, 1.95f, 0.045f), new Vector3(0.6f, 0.8f, 0.01f));
+            MeshObject("Model", poster, Combine("Store_Poster", true, frame, pic), m.WoodDark, m.Poster);
+        }
+
+        static Rect AtlasCell(int row, int col)
+        {
+            float w = 1f / ShelfProductDisplay.AtlasColumns, h = 1f / ShelfProductDisplay.AtlasRows;
+            return new Rect(col * w, 1f - (row + 1) * h, w, h);
+        }
+
+        // ---------------------------------------------------------------- storage room
+        /// <summary>
+        /// Two metal racks along the storage room's back wall (left and right of the delivery door),
+        /// 4 levels each, with one slot per case. StorageRacks hands the slots to deliveries / the loader.
+        /// The old grey-box rack blocks are switched off.
+        /// </summary>
+        static void BuildStorageRacks(Store store, Transform art, Mats m)
+        {
+            var back = store.transform.Find("BackOfHouse");
+            if (back != null)
+                foreach (Transform t in back)
+                    if (t.name.StartsWith("Storage_Rack"))
+                    {
+                        var body = t.Find("Body");
+                        if (body == null) continue;
+                        if (body.TryGetComponent(out MeshRenderer r)) r.enabled = false;
+                        if (body.TryGetComponent(out BoxCollider c)) c.enabled = false;
+                    }
+
+            var root = new GameObject("StorageRacks").transform;
+            root.SetParent(art, false);
+            var racks = root.gameObject.AddComponent<BusinessEmpire.Suppliers.StorageRacks>();
+            var slots = new List<Vector3>();
+            const float zFront = 18.48f, zBack = 18.98f, height = 2.02f;
+            float[] boards = { 0.08f, 0.6f, 1.12f, 1.64f };
+            var frame = new BoxMeshBuilder();
+            var shelves = new BoxMeshBuilder();
+            foreach (var (xMin, xMax) in new[] { (-1.95f, 1.3f), (3.72f, 7.45f) })
+            {
+                float width = xMax - xMin, cx = (xMin + xMax) * 0.5f, cz = (zFront + zBack) * 0.5f;
+                int uprights = Mathf.CeilToInt(width / 1.25f) + 1;
+                for (int u = 0; u < uprights; u++)
+                {
+                    float x = Mathf.Lerp(xMin + 0.03f, xMax - 0.03f, u / (float)(uprights - 1));
+                    frame.AddBox(new Vector3(x, height * 0.5f, zFront + 0.02f), new Vector3(0.05f, height, 0.05f));
+                    frame.AddBox(new Vector3(x, height * 0.5f, zBack - 0.02f), new Vector3(0.05f, height, 0.05f));
+                }
+                foreach (float y in boards)
+                {
+                    shelves.AddBox(new Vector3(cx, y - 0.015f, cz), new Vector3(width, 0.03f, zBack - zFront), 1.2f);
+                    frame.AddBox(new Vector3(cx, y - 0.045f, zFront + 0.02f), new Vector3(width, 0.06f, 0.04f));   // front beam
+                }
+                frame.AddBox(new Vector3(cx, height - 0.02f, zFront + 0.02f), new Vector3(width, 0.04f, 0.04f));
+
+                var col = new GameObject("RackCollider").AddComponent<BoxCollider>();
+                col.transform.SetParent(root, false);
+                col.center = new Vector3(cx, height * 0.5f, cz);
+                col.size = new Vector3(width, height, zBack - zFront);
+
+                int perLevel = Mathf.FloorToInt((width - 0.1f) / 0.5f);
+                float start = cx - (perLevel - 1) * 0.25f;
+                foreach (int level in new[] { 1, 0, 2, 3 })   // easy-reach shelves fill first
+                    for (int i = 0; i < perLevel; i++)
+                        slots.Add(new Vector3(start + i * 0.5f, boards[level], cz));
+            }
+            MeshObject("Model", root, Combine("Store_StorageRacks", true, frame, shelves), m.Metal, m.WoodLight);
+            racks.SetSlots(slots);
+            EditorUtility.SetDirty(racks);
+            Debug.Log($"[StoreGfx] Storage racks: {slots.Count} case slots.");
+        }
+
+        // ---------------------------------------------------------------- office
+        /// <summary>LED screen on the office's left wall that shows the CCTV cameras while you are in the office.</summary>
+        static void BuildOfficeScreen(Transform art, Mats m)
+        {
+            var tv = new GameObject("OfficeCctvScreen").transform;
+            tv.SetParent(art, false);
+            tv.localPosition = new Vector3(-7.46f, 1.75f, 16.6f);
+            tv.localRotation = Quaternion.Euler(0f, -90f, 0f);   // screen face (local -Z) looks into the office (+X)
+            tv.localScale = Vector3.one * 1.4f;                    // about 2.2 m x 1.3 m
+            var frame = new BoxMeshBuilder();
+            frame.AddBox(Vector3.zero, new Vector3(1.6f, 0.92f, 0.05f));
+            MeshObject("Frame", tv, SaveMesh(frame.Build("Store_TvFrame"), "Store_TvFrame", true), m.Dark);
+            var screenGo = new GameObject("Screen");
+            screenGo.transform.SetParent(tv, false);
+            screenGo.transform.localPosition = new Vector3(0f, 0f, -0.028f);
+            screenGo.transform.localScale = new Vector3(1.5f, 0.84f, 1f);
+            screenGo.AddComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            var sr = screenGo.AddComponent<MeshRenderer>();
+            sr.sharedMaterial = m.TvScreen;
+            sr.shadowCastingMode = ShadowCastingMode.Off;
+            var screen = tv.gameObject.AddComponent<BusinessEmpire.CCTV.OfficeCctvScreen>();
+            var so = new SerializedObject(screen);
+            so.FindProperty("screen").objectReferenceValue = sr;
+            so.ApplyModifiedPropertiesWithoutUndo();
         }
 
         // ---------------------------------------------------------------- probes
