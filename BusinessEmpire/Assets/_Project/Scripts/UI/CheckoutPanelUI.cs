@@ -15,7 +15,7 @@ namespace BusinessEmpire.UI
     ///   TOTAL ............................... $6.96
     ///   Change $3.04 / card / phone
     ///   [ big button: Scan item / Take payment / Give change ]
-    /// The panel grows with the number of bill lines. Keyboard: Space = main button (editor testing).
+    /// The panel grows upward with the number of bill lines; the button stays in one place. Keyboard: Space = main button (editor testing).
     /// The prefab's panel and texts are re-laid-out in code on start.
     /// </summary>
     public class CheckoutPanelUI : MonoBehaviour
@@ -33,7 +33,7 @@ namespace BusinessEmpire.UI
         const float Width = 540f;
         const float Pad = 22f;
         const float LineHeight = 34f;
-        const int MaxLines = 8;
+        const int MaxLines = 7;   // tallest panel still stays under the Phone / Upgrades buttons
 
         static readonly Color PanelColor = new Color(0.06f, 0.08f, 0.12f, 0.93f);
         static readonly Color Gold = new Color(1f, 0.84f, 0.3f);
@@ -68,9 +68,11 @@ namespace BusinessEmpire.UI
         {
             if (panel == null) return;
             panelRect = (RectTransform)panel.transform;
-            panelRect.anchorMin = panelRect.anchorMax = new Vector2(1f, 1f);
-            panelRect.pivot = new Vector2(1f, 1f);
-            panelRect.anchoredPosition = new Vector2(-28f, -196f);   // under the Phone / Upgrades buttons
+            // Bottom edge is fixed (360 px above the screen bottom, clear of the interact button):
+            // the panel grows UPWARD as items are added, so the big button never moves.
+            panelRect.anchorMin = panelRect.anchorMax = new Vector2(1f, 0f);
+            panelRect.pivot = new Vector2(1f, 0f);
+            panelRect.anchoredPosition = new Vector2(-28f, 360f);
             var bg = panel.GetComponent<Image>();
             if (bg != null) { bg.sprite = UiIcons.Rounded; bg.type = Image.Type.Sliced; bg.color = PanelColor; }
 
